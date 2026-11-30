@@ -18,6 +18,19 @@ def sigma_table(n: int) -> list[int]:
     return s
 
 
+def mobius(n: int) -> np.ndarray:
+    mu = np.ones(n + 1, dtype=np.int8)
+    mu[0] = 0
+    composite = np.zeros(n + 1, dtype=bool)
+    for p in range(2, n + 1):
+        if composite[p]:
+            continue
+        composite[p * p :: p] = True
+        mu[p::p] *= -1
+        mu[p * p :: p * p] = 0
+    return mu
+
+
 def robin_exceptions(n: int) -> list[int]:
     s = sigma_table(n)
     c = math.exp(EULER)
