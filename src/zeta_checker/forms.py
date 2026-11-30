@@ -86,6 +86,23 @@ FORMS = (
         "C * (x : ℝ) ^ ((1 : ℝ) / 2 + ε)",
     ),
     _form(
+        "Riesz",
+        "ZetaForms/Riesz.lean",
+        "equivalent to RH",
+        "Riesz 1916",
+        ("riesz",),
+        "∀ ε : ℝ, 0 < ε → ∃ C : ℝ, ∀ x : ℝ, 1 ≤ x → |riesz x| ≤ C * x ^ ((1 : ℝ) / 4 + ε)",
+    ),
+    _form(
+        "HardyLittlewood",
+        "ZetaForms/Riesz.lean",
+        "equivalent to RH",
+        "Hardy-Littlewood 1916",
+        ("hardyLittlewood",),
+        "∀ ε : ℝ, 0 < ε → ∃ C : ℝ, ∀ x : ℝ, 1 ≤ x → "
+        "|hardyLittlewood x| ≤ C * x ^ (-(1 : ℝ) / 4 + ε)",
+    ),
+    _form(
         "Li",
         "ZetaForms/Li.lean",
         "equivalent to RH",
@@ -133,3 +150,4 @@ def lookup(stmt: str, expr: str, found: Iterable[str]) -> tuple[Form | None, boo
         return len(f.keys), difflib.SequenceMatcher(a=toks, b=ref, autojunk=False).ratio()
 
     return max(hits, key=score), False
+

@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Challenges.HardyLittlewood",
+  "solution_module": "Solution",
+  "theorem_names": ["hardy_littlewood"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+  "enable_nanoda": false
+}
