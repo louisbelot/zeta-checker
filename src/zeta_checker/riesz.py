@@ -115,9 +115,7 @@ def riesz_explicit(x, zs: list[Zero], dps: int = 30):
 
 
 def _riesz_explicit(x, zs):
-    wave = sum(
-        2 * mpmath.re(mpmath.gamma(1 - z.rho / 2) * x ** (z.rho / 2) / (2 * z.dzeta)) for z in zs
-    )
+    wave = sum(mpmath.re(mpmath.gamma(1 - z.rho / 2) * x ** (z.rho / 2) / z.dzeta) for z in zs)
     return wave + _trivial(x, lambda m: mpmath.factorial(m) * x**-m)
 
 
@@ -128,8 +126,7 @@ def hardy_littlewood_explicit(x, zs: list[Zero], dps: int = 30):
 
 def _hardy_littlewood_explicit(x, zs):
     wave = sum(
-        2 * mpmath.re(mpmath.gamma((1 - z.rho) / 2) * x ** ((z.rho - 1) / 2) / (2 * z.dzeta))
-        for z in zs
+        mpmath.re(mpmath.gamma((1 - z.rho) / 2) * x ** ((z.rho - 1) / 2) / z.dzeta) for z in zs
     )
     return wave + _trivial(x, lambda m: mpmath.gamma(m + 0.5) * x ** (-m - 0.5))
 
@@ -149,9 +146,8 @@ class Scan:
     hl_wave: np.ndarray
 
 
-def scan(xmax: float, points: int, kmax: int, n_zeros: int = 30, rel: float = 1e-2) -> Scan:
+def scan(xmax: float, points: int, kmax: int, zs: list[Zero], rel: float = 1e-2) -> Scan:
     mu = mobius(kmax)
-    zs = zeros(n_zeros)
     ar, ah = amplitudes(zs)
     xs = np.geomspace(1.0, xmax, points)
     R, H = [], []
