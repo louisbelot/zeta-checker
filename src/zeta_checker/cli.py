@@ -587,7 +587,7 @@ def cmd_colossal(args) -> int:
 def cmd_riesz(args) -> int:
     t = time.perf_counter()
     zs = riesz.zeros(args.zeros)
-    s = riesz.scan(args.xmax, args.points, int(args.kmax), args.zeros)
+    s = riesz.scan(args.xmax, args.points, int(args.kmax), zs)
     secs = time.perf_counter() - t
     ar, ah = riesz.amplitudes(zs)
     print(

@@ -76,6 +76,6 @@ def test_first_zero_dominates(zs):
 
 
 def test_scan_small(zs):
-    s = riesz.scan(1e4, 12, 50_000, n_zeros=10)
+    s = riesz.scan(1e4, 12, 50_000, zs[:10])
     for vals, wave in ((s.riesz, s.riesz_wave), (s.hl, s.hl_wave)):
         assert all(abs(v.value - w) <= v.bound for v, w in zip(vals, wave, strict=True))
