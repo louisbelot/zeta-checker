@@ -66,6 +66,7 @@ zeta-checker manuscript <txt>           numbered results, cross-references, mark
 zeta-checker audit <lean-project>       every static check on a project, one JSON report
 zeta-checker forms                      the statement library of RH and its equivalents
 zeta-checker criteria                   Robin, Lagarias, Li and Báez-Duarte, numerically
+zeta-checker riesz                      Riesz and Hardy-Littlewood against the zeros
 zeta-checker li                         Li coefficients from the contour, the zeros and intervals
 zeta-checker colossal                   Robin's inequality on every colossally abundant number
 zeta-checker debruijn                   zeros of the de Bruijn-Newman family H_t and their motion
@@ -327,6 +328,8 @@ the development). `ZetaForms` holds one `def ... : Prop` per form:
 | `Robin` | `σ(n) < e^γ n log log n` for `n > 5040` | Robin 1984 |
 | `Lagarias` | `σ(n) ≤ H_n + exp(H_n) log H_n` for `n ≥ 1` | Lagarias 2002 |
 | `Mertens` | `\|Σ_{n≤x} μ(n)\| ≤ C x^(1/2+ε)` | Littlewood 1912 |
+| `Riesz` | `\|x Σ_n μ(n)/n² e^(-x/n²)\| ≤ C x^(1/4+ε)` for `x ≥ 1` | Riesz 1916 |
+| `HardyLittlewood` | `\|Σ_n μ(n)/n (e^(-x/n²) - 1)\| ≤ C x^(-1/4+ε)` for `x ≥ 1` | Hardy-Littlewood 1916 |
 | `Li` | `λ_n ≥ 0` for `n ≥ 1` | Li 1997 |
 | `BaezDuarte` | `1_(0,1]` is a limit of sums `Σ c_k {1/(kt)}` in `L²(0,∞)` | Báez-Duarte 2003 |
 | `DeBruijnNewman` | every zero of `H_t` is real, for every `t > 0` | de Bruijn 1950, Newman 1976 |
@@ -362,6 +365,20 @@ than every ε. The `GRH` strip is open, which keeps out the pole of the principa
 character and the extra zeros on `re s = 0` that an imprimitive character picks up
 from its Euler factors.
 
+Infinite sums have the same trap. `tsum` of a family that isn't summable is 0, and over
+`ℝ` summable means absolutely summable. Riesz wrote his function as the power series
+`Σ_{k≥1} (-1)^(k+1) x^k / ((k-1)! ζ(2k))` and Hardy and Littlewood theirs as
+`Σ_{k≥1} (-x)^k / (k! ζ(2k+1))`. Expanding `e^(-x/n²)` turns them into `x Σ μ(n)/n²
+e^(-x/n²)` and `Σ μ(n)/n e^(-x/n²)`. The first sum is absolutely convergent and is what
+`ZetaForms.riesz` uses. The second is not: `Σ μ(n)/n` converges to 0 only
+conditionally (that is the prime number theorem), so in Lean that `tsum` is 0 for every
+x and the form would read `|0| ≤ C x^(-1/4+ε)`, true for free. `ZetaForms.hardyLittlewood`
+subtracts the `k = 0` term instead, `Σ μ(n)/n (e^(-x/n²) - 1)`, which is the same
+function because `Σ μ(n)/n = 0` and is absolutely convergent because
+`|e^(-u) - 1| ≤ u`. `riesz_summable` and `hardyLittlewood_summable` in `Riesz.lean`
+prove both families summable for `x ≥ 0` (bounded by `1/n²` and `x/n³`), so neither
+`tsum` is a junk value.
+
 Two of the equivalences are proved, so the kernel checks them on every build.
 `Equivalences.lean` has `halfPlane_iff_rh : HalfPlane ↔ RiemannHypothesis` and
 `rh_of_grh : GRH → RiemannHypothesis`. The first goes through Mathlib's functional
@@ -379,7 +396,9 @@ the project's own definitions for Li) is compared against it line by line, and
 every difference is a `medium` finding. Moving Robin's 5040 to 2520 gives
 ``robin vs ZetaForms.Robin: premise: `2520` here, `5040` in reference``. When
 several forms share the key constants (the three GRH forms all use `LFunction`), the
-closest one by token similarity wins.
+closest one by token similarity wins. `forms --audit report.json --out forms.md` writes
+the matches as Markdown: one table row per root theorem (closest form, its relation to
+RH, exact or not), then the line-by-line differences under each inexact one.
 
 The comparison works up to alpha-equivalence. Before lining items up it splits
 binder groups (`(a b : ℕ)` is `(a : ℕ) (b : ℕ)`), turns a named hypothesis that nothing
@@ -422,7 +441,7 @@ equivalent to Λ = 0.
 inequality turned around doesn't survive:
 
 ```
-$ zeta-checker criteria --li 10 --baez-duarte 2000 --chart docs/baez_duarte.png
+$ zeta-checker criteria --li 10 --baez-duarte 2000 --chart docs/baez_duarte.png --bcf-chart docs/bcf.png
 Robin, n <= 100000: 27 exceptions, largest 5040
   2 3 4 5 6 8 9 10 12 16 18 20 24 30 36 48 60 72 84 120 180 240 360 720 840 2520 5040
 Lagarias, n <= 100000: 0 violations, equality at [1], tightest n = 12 (relative slack 0.01136)
@@ -436,16 +455,17 @@ Li coefficients (contour r = 0.8, 512 points)
 10  2.279339363193
 
 Baez-Duarte distance (Landreau-Richard constant 0.046191)
-   N  d_N^2        d_N^2 log N
-   1  0.858212051  0.000000
-   2  0.289964574  0.200988
-   5  0.036101600  0.058103
-  10  0.023771866  0.054737
- 200  0.008920725  0.047265
- 600  0.007085287  0.045324
-1000  0.006555964  0.045287
-1400  0.006310027  0.045711
-2000  0.006114100  0.046473
+least squares, and Bettin-Conrey-Farmer c_k = -mu(k)(1 - log k / log N)
+   N  d_N^2        d_N^2 log N  BCF d_N^2    BCF d_N^2 log N
+   2  0.289964574  0.200988     3.106230072  2.153075
+   5  0.036101600  0.058103     1.310759781  2.109586
+  10  0.023771866  0.054737     0.671484761  1.546151
+ 200  0.008920725  0.047265     0.134680653  0.713581
+ 600  0.007085287  0.045324     0.094358899  0.603607
+1000  0.006555964  0.045287     0.081289972  0.561531
+1400  0.006310027  0.045711     0.073984442  0.535960
+2000  0.006114100  0.046473     0.067421148  0.512462
+BCF fit d_N^2 log N = C + c / log N over N >= 200: C = 0.04575, c = 3.5517
 wrote docs/baez_duarte.png
 ```
 
@@ -480,6 +500,91 @@ Richard conjectured that `d_N² log N` tends to that value. The product first dr
 below the line at N = 41 and is below it for 1,531 of the N up to 2000, with a low of
 0.0442 at N = 695, then climbs back to 0.0465 by N = 2000. A liminf says nothing about
 finite N, so this is what the numbers look like, not evidence either way.
+
+The least-squares coefficients are optimal for each N but have no formula. Bettin,
+Conrey and Farmer (arXiv:1211.5191) took the mollifier coefficients
+`c_k = -μ(k)(1 - log k / log N)` and showed, under RH and a bound on `Σ 1/|ζ'(ρ)|²`,
+that they reach the same constant: `d_N² log N → 2 + γ - log 4π`. The sign comes from
+`Σ_k μ(k) {u/k} = -1` for `u ≥ 1` in the limit. Their distance is the quadratic form
+`1 - 2 c·b + cᵀGc` with the same Gram matrix. Writing `c = a + β/log N` with
+`a = -μ` and `β = μ log k`, every term is a prefix sum of `a`, `β` against `b` or `G`,
+and the prefix quadratic forms `Σ_{i,j≤N} u_i G_ij v_j` all come from one
+lower-triangular product and a cumulative sum. So `d_N²` for every N up to 2000 costs
+`O(N²)` after the Gram matrix (0.02 s, against 14 s for the matrix). It agrees with
+the direct quadratic form to 1e-12, and at N = 3 and 4 with an independent
+computation: substitute `u = 1/t`, integrate `(1 - Σ c_k {u/k})²/u²` exactly on each
+`[m, m + 1]`, where it is `(p + qu)²/u²`, for 5000 periods of `lcm(1..N)`, and add the
+periodic tail.
+
+![least squares against BCF](docs/bcf.png)
+
+The BCF distance is 11 times the optimum at N = 2000 and comes down slowly. A fit
+`d_N² log N = C + c/log N` over `200 ≤ N ≤ 2000` gives `C = 0.0458` and `c = 3.55`,
+and the fitted curve tracks the data down to N = 10. Over N up to 4000 the same fit
+gives C between 0.047 and 0.049 depending on where it starts, with largest residuals
+between 0.003 and 0.014 from the oscillating part, so the numbers are consistent with
+the limit 0.0462 without pinning down its third decimal. Adding a `1/log² N` term makes the fit
+unstable. Most of the gap at accessible N is that second-order term: `3.55/log N` is
+still 0.47 at N = 2000.
+
+## Riesz and Hardy-Littlewood
+
+`riesz` evaluates both functions three ways and checks that they agree.
+
+The Möbius sums are cut at K and the rest is bounded. The tail of the Riesz sum is
+`x Σ_{n>K} μ(n) h(n)` with `h(n) = (1 - e^(-x/n²))/n²`, positive, decreasing and at most
+`x/n⁴`. Bounding `|μ| ≤ 1` gives `x²/(3K³)`, too weak to see the signal. Summing by
+parts twice and using `|M(n)| ≤ √n`, which holds for every `n ≤ 10^16` (the Mertens
+conjecture checked that far, Hurst 2018), gives `(15/7) x² K^(-7/2)` plus terms from beyond
+`10^16` that are below 1e-30 here. Hardy-Littlewood is the same with `h(n) ≤ x/n³`: `(11/5) x K^(-5/2)`.
+Each x gets the smallest K whose main bound term is under 1% of the wave amplitude below,
+capped at 2·10^7. Float rounding is bounded by `(log₂ K + 5) ε Σ|terms|` and added in.
+
+The explicit formula comes from Mellin inversion. `x Σ μ(n)/n² e^(-x/n²)` is
+`(1/2πi) ∫ Γ(s) x^(1-s) / ζ(2 - 2s) ds` on `0 < re s < 1/2`. Moving the line right
+picks up a pole at `s = 1 - ρ/2` for each zero and at `s = 1 + m` for each trivial zero:
+
+```
+Riesz(x) = Σ_ρ Γ(1 - ρ/2) x^(ρ/2) / (2ζ'(ρ)) + Σ_{m≥1} m! x^(-m) / (2ζ'(-2m))
+HL(x)    = Σ_ρ Γ((1 - ρ)/2) x^((ρ-1)/2) / (2ζ'(ρ)) + Σ_{m≥1} Γ(m + 1/2) x^(-m-1/2) / (2ζ'(-2m))
+```
+
+assuming simple zeros. `ζ'(-2m) = (-1)^m (2m)! ζ(2m+1) / (2(2π)^(2m))`, checked against
+mpmath. On the critical line `|x^(ρ/2)| = x^(1/4)`, so this is where the exponents 1/4 and
+-1/4 come from. `Γ(1 - ρ/2)` decays like `e^(-πγ/4)`, so 30 zeros are more than enough
+and the first zero carries 99.6% of the amplitude. The three ways agree to 1e-12 for
+x up to 100 to 1e-10 (series and explicit formula to 1e-12; the power series runs in
+mpmath at `x/2.3 + 30` digits to survive the cancellation), and the Möbius sums stay within their bound of the explicit formula
+everywhere:
+
+```
+$ zeta-checker riesz --chart docs/riesz.png
+Riesz and Hardy-Littlewood functions at 120 points, x in [1, 1e+09]
+  Moebius sums up to n = 20,000,000, explicit formula over 30 zeros
+  sum |Gamma(1 - rho/2) / zeta'(rho)|   = 7.802901e-05
+  sum |Gamma((1 - rho)/2) / zeta'(rho)| = 2.934138e-05
+  Riesz: largest |sum - explicit| / truncation bound = 0.173
+  HL: largest |sum - explicit| / truncation bound = 0.155
+x         Riesz          explicit       bound    HL             explicit       bound
+1         4.398179e-02   4.398180e-02   7.5e-07  -4.805338e-01  -4.805338e-01  2.9e-07
+32.6      -3.997703e-01  -3.997701e-01  1.9e-06  -6.590128e-02  -6.590127e-02  1.2e-07
+1.06e+03  -1.559285e-02  -1.559241e-02  4.4e-06  -4.180577e-04  -4.180615e-04  5.1e-08
+3.45e+04  -1.369157e-03  -1.368698e-03  1.1e-05  -2.738849e-06  -2.739149e-06  2.2e-08
+1.12e+06  -2.536088e-03  -2.534332e-03  2.5e-05  -6.133131e-07  -6.144164e-07  9.0e-09
+3.66e+07  -5.388960e-03  -5.382570e-03  6.1e-05  -3.563351e-07  -3.566171e-07  3.8e-09
+2.09e+08  -6.979720e-03  -6.973102e-03  9.6e-05  -2.425586e-07  -2.425144e-07  2.4e-09
+7.2 s
+wrote docs/riesz.png
+```
+
+![Riesz and Hardy-Littlewood against the explicit formula](docs/riesz.png)
+
+The striking number is the amplitude. Under RH, `|Riesz(x)| ≤ 7.8·10^-5 x^(1/4)` plus
+the trivial-zero part, which starts at `-16.4/x` and dominates until x is about
+2·10^4. At x = 10^9 the function is about 0.008 while `x^(1/4)` is 178. So
+`O(x^(1/4+ε))` is a statement about a wave that is tiny next to its own bound, and a
+numerical check sees the first zero and not much else. The waves in the chart are
+`cos((γ_1/2) log x + φ)`, one period every factor of `e^(4π/γ_1) ≈ 2.4` in x.
 
 ## Robin on colossally abundant numbers
 
