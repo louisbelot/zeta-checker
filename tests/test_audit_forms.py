@@ -86,3 +86,20 @@ def test_renamed_robin_with_named_hypothesis_is_exact(tmp_path):
     t, found = fake(tmp_path, f"theorem robin' : {stmt} := by\n  simp\n")
     assert (t["reference"], t["exact"]) == ("ZetaForms.Robin", True)
     assert not [f for f in found if f["code"] == "statement-differs"]
+
+
+def test_forms_report_lists_every_root(tmp_path):
+    stmt = forms.BY_NAME["ZetaForms.Robin"].statement.replace("5040", "2520")
+    main = f"theorem robin : {stmt} := by\n  simp\n\ntheorem rh : RiemannHypothesis := by\n  simp\n"
+    (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.33.1\n", encoding="utf-8")
+    (tmp_path / "lakefile.toml").write_text(LAKEFILE, encoding="utf-8")
+    (tmp_path / "Main.lean").write_text(HEAD + main, encoding="utf-8")
+    text = forms.report(audit.run(tmp_path, lambda: hatches.read(tmp_path)))
+    assert "| `robin` |" in text and "| `rh` | `RiemannHypothesis` |" in text
+    assert "| `ZetaForms.Robin` | equivalent to RH | differs |" in text
+    assert "| `RiemannHypothesis` | Mathlib's statement | exact |" in text
+    assert "`2520`" in text and "`5040`" in text
+
+
+def test_report_escapes_pipes():
+    assert forms._cell("|x|") == r"`\|x\|`"

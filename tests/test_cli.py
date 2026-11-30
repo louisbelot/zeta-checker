@@ -163,3 +163,31 @@ def test_debruijn_command(capsys):
     text = capsys.readouterr().out
     assert "1  28.2694502835  -0.5796305775" in text
     assert "+0.050  28.2404743" in text and "-0.050  28.2984373" in text
+
+
+def test_criteria_bcf_fit(tmp_path, capsys):
+    png = tmp_path / "bcf.png"
+    args = [
+        "criteria",
+        "--robin",
+        "100",
+        "--li",
+        "1",
+        "--baez-duarte",
+        "60",
+        "--bcf-chart",
+        str(png),
+    ]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "BCF fit d_N^2 log N = C + c / log N over N >= 6" in text
+    assert png.exists()
+
+
+def test_riesz_command(tmp_path, capsys):
+    png = tmp_path / "riesz.png"
+    args = ["riesz", "--xmax", "1e5", "--points", "13", "--kmax", "1e5", "--zeros", "8"]
+    assert main([*args, "--chart", str(png)]) == 0
+    text = capsys.readouterr().out
+    assert "Riesz: largest |sum - explicit| / truncation bound" in text
+    assert png.exists()

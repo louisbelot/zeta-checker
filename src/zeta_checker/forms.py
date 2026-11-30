@@ -151,3 +151,36 @@ def lookup(stmt: str, expr: str, found: Iterable[str]) -> tuple[Form | None, boo
 
     return max(hits, key=score), False
 
+
+def _cell(s: str) -> str:
+    return f"`{s}`".replace("|", "\\|") if s else ""
+
+
+def report(audit: dict) -> str:
+    out = [f"# Root theorems of {audit['root']} against the statement library", ""]
+    out += ["| theorem | states | closest form | relation | match |", "|---|---|---|---|---|"]
+    for t in audit["theorems"]:
+        f = BY_NAME.get(t["reference"])
+        relation = f.relation if f else ("Mathlib's statement" if t["reference"] else "")
+        match = "exact" if t["exact"] else "differs" if t["reference"] else "none"
+        out.append(
+            f"| `{t['decl']}` | `{t['statement']}` | {_cell(t['reference'] or '')} "
+            f"| {relation} | {match} |"
+        )
+    for t in audit["theorems"]:
+        out += ["", f"## {t['decl']}", "", f"{t['file']}:{t['line']}, states `{t['statement']}`"]
+        if t["unfolds"]:
+            out.append(f"(unfolds `{t['unfolds']}` from {t['scope']})")
+        if not t["reference"]:
+            out += ["", "No form in the library uses the same key definitions."]
+            continue
+        f = BY_NAME.get(t["reference"])
+        if f:
+            out += ["", f"Closest form `{f.name}` ({f.file}, {f.source}), {f.relation}."]
+        if t["exact"]:
+            out += ["", "Equal to the reference up to bound variable names and binder grouping."]
+            continue
+        out += ["", "| part | here | reference | difference |", "|---|---|---|---|"]
+        for kind, here, ref, note in t["rows"]:
+            out.append(f"| {kind} | {_cell(here)} | {_cell(ref)} | {note} |")
+    return "\n".join(out) + "\n"
