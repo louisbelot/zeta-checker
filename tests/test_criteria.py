@@ -7,6 +7,8 @@ from zeta_checker import criteria
 
 A067698 = [2, 3, 4, 5, 6, 8, 9, 10, 12, 16, 18, 20, 24, 30, 36, 48, 60, 72, 84, 120, 180, 240, 360]
 A067698 += [720, 840, 2520, 5040]
+MU_30 = [1, -1, -1, 0, -1, 1, -1, 0, 0, 1, -1, 0, -1, 1, 1, 0, -1, 0, -1, 0]
+MU_30 += [1, 1, -1, 0, 0, 1, 0, 0, -1, -1]
 
 
 def test_sigma_small():
@@ -70,3 +72,11 @@ def test_baez_duarte_1000_near_landreau_richard():
     d = criteria.baez_duarte_float(1000)
     assert all(0 < b <= a for a, b in zip(d, d[1:], strict=False))
     assert d[-1] * math.log(1000) == pytest.approx(criteria.LANDREAU_RICHARD, rel=0.05)
+
+
+def test_mobius():
+    mu = criteria.mobius(10_000)
+    assert list(mu[1:31]) == MU_30
+    assert mu[0] == 0
+    assert int(mu[1:1001].sum()) == 2
+    assert int(mu[1:10_001].sum()) == -23
