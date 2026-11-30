@@ -38,6 +38,43 @@ def baez_duarte(d, path: Path) -> None:
     plt.close(fig)
 
 
+def bcf(d, v, fit, path: Path) -> None:
+    C, c, lo = fit
+    n = np.arange(1, len(d) + 1)
+    m = np.arange(2, len(d) + 1)
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    ax.plot(n[1:], d[1:] * np.log(n[1:]), lw=1, color="#1f5fa8", label="least squares")
+    ax.plot(m, v * np.log(m), lw=0.8, color="#d35400", label="Bettin-Conrey-Farmer")
+    f = np.geomspace(10, len(d), 200)
+    ax.plot(
+        f,
+        C + c / np.log(f),
+        lw=1.4,
+        ls=(0, (1.5, 2)),
+        color="#111111",
+        label=rf"fit ${C:.4f} + {c:.2f}/\log N$, $N \geq {lo}$",
+    )
+    ax.axhline(
+        LANDREAU_RICHARD,
+        color="#c0392b",
+        lw=1,
+        ls="--",
+        label=rf"$2 + \gamma - \log 4\pi = {LANDREAU_RICHARD:.5f}$",
+    )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(2, len(d))
+    ax.set_xlabel("N")
+    ax.set_ylabel(r"$d_N^2 \log N$")
+    ax.set_title("Baez-Duarte distance: optimal coefficients against the BCF mollifier")
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(fontsize=8, loc="upper right")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def colossal(scan, path: Path) -> None:
     from zeta_checker.colossal import RAMANUJAN
 
@@ -94,6 +131,44 @@ def debruijn(ts, paths, path: Path) -> None:
     ax.set_ylabel(r"$x_k(t) - x_k(0)$")
     ax.set_title(r"Real zeros of $H_t$, displacement from $x_k(0) = 2\gamma_k$")
     ax.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def riesz(scan, zs, path: Path, xmin: float = 1e4) -> None:
+    from zeta_checker import riesz as rz
+
+    ar, ah = rz.amplitudes(zs)
+    keep = scan.x >= xmin
+    xs = np.geomspace(xmin, scan.x[-1], 600)
+    rw = np.array([float(rz.riesz_explicit(x, zs)) for x in xs]) / xs**0.25
+    hw = np.array([float(rz.hardy_littlewood_explicit(x, zs)) for x in xs]) * xs**0.25
+    px = scan.x[keep]
+    rv = np.array([v.value for v in scan.riesz])[keep] / px**0.25
+    hv = np.array([v.value for v in scan.hl])[keep] * px**0.25
+    fig, (top, bot) = plt.subplots(2, 1, figsize=(8, 6.4), dpi=150, sharex=True)
+    panels = (
+        (top, rw, rv, ar, r"$\mathrm{Riesz}(x)\,/\,x^{1/4}$"),
+        (bot, hw, hv, ah, r"$\mathrm{HL}(x)\,x^{1/4}$"),
+    )
+    for ax, wave, pts, a, label in panels:
+        ax.plot(xs, wave, lw=1, color="#1f5fa8", label="explicit formula, 30 zeros")
+        ax.plot(px, pts, "o", ms=2.5, color="#c0392b", label="Moebius sum")
+        for s in (1, -1):
+            ax.axhline(s * a, color="#7f8c8d", lw=0.8, ls="--")
+        lo, hi = min(wave.min(), -a), max(wave.max(), a)
+        ax.set_ylim(lo - 0.15 * (hi - lo), hi + 0.35 * (hi - lo))
+        ax.set_ylabel(label)
+        ax.grid(alpha=0.3, which="both")
+    top.legend(loc="upper right", fontsize=8)
+    bot.set_xscale("log")
+    bot.set_xlim(xmin, scan.x[-1])
+    bot.set_xlabel("x")
+    top.set_title(
+        r"Riesz and Hardy-Littlewood functions, dashed: $\pm\sum_\rho |\Gamma/\zeta'(\rho)|$"
+    )
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
