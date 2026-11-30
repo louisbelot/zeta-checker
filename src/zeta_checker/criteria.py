@@ -135,8 +135,44 @@ def gram_matrix(n: int) -> np.ndarray:
     return c / d
 
 
-def baez_duarte_float(n: int) -> np.ndarray:
+def baez_duarte_float(n: int, G: np.ndarray | None = None) -> np.ndarray:
     k = np.arange(1, n + 1)
-    L = np.linalg.cholesky(gram_matrix(n))
+    L = np.linalg.cholesky(gram_matrix(n) if G is None else G[:n, :n])
     y = np.linalg.solve(L, (1 - EULER + np.log(k)) / k)
     return 1 - np.cumsum(y**2)
+
+
+def bcf_coefficients(N: int) -> np.ndarray:
+    k = np.arange(1, N + 1)
+    return -mobius(N)[1:] * (1 - np.log(k) / math.log(N))
+
+
+def distance(c: np.ndarray, G: np.ndarray) -> float:
+    n = len(c)
+    b = (1 - EULER + np.log(np.arange(1, n + 1))) / np.arange(1, n + 1)
+    return float(1 - 2 * c @ b + c @ G[:n, :n] @ c)
+
+
+def _prefix_forms(G: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    low = np.tril(G, -1)
+    return np.cumsum(u * (low @ v) + v * (low @ u) + u * v * np.diag(G))
+
+
+def baez_duarte_bcf(n: int, G: np.ndarray | None = None) -> np.ndarray:
+    G = gram_matrix(n) if G is None else G[:n, :n]
+    k = np.arange(1, n + 1)
+    mu = mobius(n)[1:].astype(float)
+    a, beta = -mu, mu * np.log(k)
+    b = (1 - EULER + np.log(k)) / k
+    L = np.log(k[1:])
+    A, B = np.cumsum(a * b)[1:], np.cumsum(beta * b)[1:]
+    Qaa, Qab, Qbb = (_prefix_forms(G, u, v)[1:] for u, v in ((a, a), (a, beta), (beta, beta)))
+    return 1 - 2 * (A + B / L) + Qaa + 2 * Qab / L + Qbb / L**2
+
+
+def log_fit(d: np.ndarray, lo: int) -> tuple[float, float]:
+    N = np.arange(2, len(d) + 2)
+    L = np.log(N[N >= lo])
+    X = np.stack([np.ones_like(L), 1 / L], 1)
+    (C, c), *_ = np.linalg.lstsq(X, d[N >= lo] * L, rcond=None)
+    return float(C), float(c)
