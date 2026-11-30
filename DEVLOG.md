@@ -508,3 +508,71 @@ Tests: 234 pass in 37 s.
 
 Next: comparator end to end on the HalfPlane equivalence in CI, the Bettin-Conrey-Farmer
 coefficients for Báez-Duarte, and a forms report over the development's root theorems.
+
+## 2026-11-30
+
+Two more criteria in the library with numerics behind them, the Bettin-Conrey-Farmer
+coefficients for Báez-Duarte, and a forms report over a development's root theorems.
+
+**Riesz and Hardy-Littlewood forms.** `ZetaForms/Riesz.lean` states both criteria as
+`|f(x)| ≤ C x^(±1/4+ε)` for `x ≥ 1`. Riesz is `x Σ μ(n)/n² e^(-x/n²)`, the Möbius
+rewrite of his power series. Hardy-Littlewood needed care: the natural Möbius form
+`Σ μ(n)/n e^(-x/n²)` only converges conditionally, and Lean's `tsum` is 0 on anything
+not absolutely summable, so that form would have been `|0| ≤ C x^(-1/4+ε)`. It is
+written as `Σ μ(n)/n (e^(-x/n²) - 1)` instead, the same function because `Σ μ(n)/n = 0`,
+and absolutely summable. `riesz_summable` and `hardyLittlewood_summable` prove both
+families summable for `x ≥ 0` (dominated by `1/n²` and `x/n³`), so the definitions are
+the intended functions. First CI attempt failed on a missing `noncomputable`, second
+built clean on a scratch branch.
+
+**Numerics.** `riesz.py` computes both functions three ways: the power series in
+mpmath (digits grow with x to absorb the cancellation), the Möbius sums, and the
+explicit formula over zeros from Mellin inversion,
+`Riesz(x) = Σ_ρ Γ(1 - ρ/2) x^(ρ/2) / (2ζ'(ρ)) + Σ_m m! x^(-m) / (2ζ'(-2m))`, with the
+analogous `Γ((1-ρ)/2) x^((ρ-1)/2)` for Hardy-Littlewood. Up to x = 100 all three agree
+to 1e-10 or better. At x = 0.5 the explicit formula was first off by 6e-8: the
+trivial-zero series has terms around 1e6 that cancel, so it now runs at 30 digits.
+
+The first tail bound for the Möbius sums (`|μ| ≤ 1`, giving `x²/(3K³)`) was about the
+size of the signal, because the wave is small: `Σ |Γ(1 - ρ/2)/ζ'(ρ)| = 7.8e-5`. Summation
+by parts twice against `|M(n)| ≤ √n` (true up to 10^16, Hurst 2018) gives
+`(15/7) x² K^(-7/2)` for Riesz and `(11/5) x K^(-5/2)` for Hardy-Littlewood, which is
+a factor `√K` better. With K chosen per x for 1% of the amplitude, 120 points up to
+x = 1e9 take 7 s, and the largest gap between the Möbius sum and the 30-zero explicit
+formula is 17% of the bound. The first zero carries 99.6% of the amplitude; the
+trivial-zero term `-16.4/x` dominates Riesz until x is about 2e4. Chart in
+docs/riesz.png.
+
+**Bettin-Conrey-Farmer.** `c_k = -μ(k)(1 - log k / log N)`. Splitting
+`c = a + β/log N` makes the distance a combination of prefix sums and prefix quadratic
+forms `Σ_{i,j≤N} u_i G_ij v_j`, which come out of one `tril(G) @ v` and a cumsum. So
+every N up to 2000 costs 0.02 s after the 14 s Gram matrix. Checked against direct
+quadratic forms (1e-12) and against an independent exact integration at N = 3 and 4:
+substitute `u = 1/t`, the integrand is `(p + qu)²/u²` on each `[m, m+1]`, sum 5000
+periods of `lcm(1..N)` and add the periodic tail. That also settles the sign of `c_k`.
+
+The BCF distance is 11 times the least-squares optimum at N = 2000 and falls slowly.
+`d_N² log N = C + c/log N` fits the whole range from N = 10 with `c = 3.55`; C comes
+out 0.0458 over 200..2000 and between 0.047 and 0.049 for windows up to N = 4000
+(Gram matrix 109 s there), against the predicted 0.0462. A `1/log² N` term makes the
+fit unstable. Chart in docs/bcf.png.
+
+**Forms report.** `forms --audit report.json` turns an audit report into Markdown: a
+table of root theorems with the closest form, its relation to RH and whether the match
+is exact, then the line-by-line difference for each inexact match.
+
+Rerun on the extracted development (16.5 min cold, same 44 high, 45 medium, 2 low
+findings as on 11-24) and rendered to the workspace as reports/forms_2026-11-30.md. Of
+the five root theorems, `riemannHypothesis` is Mathlib's statement and
+`LFunction_ne_zero_of_half_lt_re` matches `GRHHalfPlane` exactly. The other three
+differ in how they are written: `RiemannZetaZerosOnLine` writes the trivial zeros as
+`-2 * ((n : ℂ) + 1)` where the reference leaves the cast implicit, and both GRH
+statements put `LFunction χ s = 0` after the strip premises instead of before. Whether
+the cast elaborates to the same term is for the kernel check to say.
+
+Tests: 274 pass in 40 s, each of today's commits passes on its own.
+
+Next: comparator end to end in CI on the HalfPlane equivalence (landrun from source,
+lean4export at the pinned tag; comparator is now `lake comparator` in Lean v4.35.0, so
+note that too), manuscript triage for any PDF, and a browser view of the declaration
+graph.
