@@ -154,7 +154,7 @@ def riesz(scan, zs, path: Path, xmin: float = 1e4) -> None:
         (bot, hw, hv, ah, r"$\mathrm{HL}(x)\,x^{1/4}$"),
     )
     for ax, wave, pts, a, label in panels:
-        ax.plot(xs, wave, lw=1, color="#1f5fa8", label="explicit formula, 30 zeros")
+        ax.plot(xs, wave, lw=1, color="#1f5fa8", label=f"explicit formula, {len(zs)} zeros")
         ax.plot(px, pts, "o", ms=2.5, color="#c0392b", label="Moebius sum")
         for s in (1, -1):
             ax.axhline(s * a, color="#7f8c8d", lw=0.8, ls="--")
