@@ -28,6 +28,7 @@ from zeta_checker import (
     li,
     manuscript,
     pdftext,
+    riesz,
     statements,
     zeros,
 )
@@ -497,8 +498,16 @@ def cmd_imports(args) -> int:
 
 
 def cmd_forms(args) -> int:
-    rows = [(f.name, f.relation, f.source, f.file) for f in forms.FORMS]
-    print(table(rows, ["form", "relation", "source", "file"]))
+    if not args.audit:
+        rows = [(f.name, f.relation, f.source, f.file) for f in forms.FORMS]
+        print(table(rows, ["form", "relation", "source", "file"]))
+        return 0
+    text = forms.report(json.loads(args.audit.read_text(encoding="utf-8")))
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        sys.stdout.write(text)
     return 0
 
 
@@ -518,16 +527,37 @@ def cmd_criteria(args) -> int:
     print(table(rows, ["n", "lambda_n"]))
     if args.baez_duarte:
         N = args.baez_duarte
-        d = criteria.baez_duarte_float(N)
-        shown = sorted({*range(1, min(N, 10) + 1), *range(max(N // 10, 1), N + 1, max(N // 10, 1))})
-        rows = [(n, f"{d[n - 1]:.9f}", f"{d[n - 1] * math.log(n):.6f}") for n in shown]
+        G = criteria.gram_matrix(N)
+        d = criteria.baez_duarte_float(N, G)
+        v = criteria.baez_duarte_bcf(N, G)
+        shown = sorted({*range(2, min(N, 10) + 1), *range(max(N // 10, 2), N + 1, max(N // 10, 1))})
+        rows = [
+            (
+                n,
+                f"{d[n - 1]:.9f}",
+                f"{d[n - 1] * math.log(n):.6f}",
+                f"{v[n - 2]:.9f}",
+                f"{v[n - 2] * math.log(n):.6f}",
+            )
+            for n in shown
+        ]
         print(f"\nBaez-Duarte distance (Landreau-Richard constant {criteria.LANDREAU_RICHARD:.6f})")
-        print(table(rows, ["N", "d_N^2", "d_N^2 log N"]))
-        if args.chart:
+        print("least squares, and Bettin-Conrey-Farmer c_k = -mu(k)(1 - log k / log N)")
+        print(table(rows, ["N", "d_N^2", "d_N^2 log N", "BCF d_N^2", "BCF d_N^2 log N"]))
+        fit = None
+        if N >= 50:
+            lo = N // 10
+            C, c = criteria.log_fit(v, lo)
+            fit = (C, c, lo)
+            print(f"BCF fit d_N^2 log N = C + c / log N over N >= {lo}: C = {C:.5f}, c = {c:.4f}")
+        if args.chart or args.bcf_chart:
             from zeta_checker import charts
-
+        if args.chart:
             charts.baez_duarte(d, args.chart)
             print(f"wrote {args.chart}")
+        if args.bcf_chart and fit:
+            charts.bcf(d, v, fit, args.bcf_chart)
+            print(f"wrote {args.bcf_chart}")
     return 0
 
 
@@ -552,6 +582,46 @@ def cmd_colossal(args) -> int:
         charts.colossal(s, args.chart)
         print(f"wrote {args.chart}")
     return 0
+
+
+def cmd_riesz(args) -> int:
+    t = time.perf_counter()
+    zs = riesz.zeros(args.zeros)
+    s = riesz.scan(args.xmax, args.points, int(args.kmax), args.zeros)
+    secs = time.perf_counter() - t
+    ar, ah = riesz.amplitudes(zs)
+    print(
+        f"Riesz and Hardy-Littlewood functions at {args.points} points, x in [1, {args.xmax:.3g}]"
+    )
+    print(f"  Moebius sums up to n = {int(args.kmax):,}, explicit formula over {args.zeros} zeros")
+    print(f"  sum |Gamma(1 - rho/2) / zeta'(rho)|   = {ar:.6e}")
+    print(f"  sum |Gamma((1 - rho)/2) / zeta'(rho)| = {ah:.6e}")
+    worst = 0.0
+    for name, vals, wave in (("Riesz", s.riesz, s.riesz_wave), ("HL", s.hl, s.hl_wave)):
+        ratio = max(abs(v.value - w) / v.bound for v, w in zip(vals, wave, strict=True))
+        worst = max(worst, ratio)
+        print(f"  {name}: largest |sum - explicit| / truncation bound = {ratio:.3f}")
+    step = max(args.points // 12, 1)
+    rows = [
+        (
+            f"{s.x[i]:.3g}",
+            f"{s.riesz[i].value:.6e}",
+            f"{s.riesz_wave[i]:.6e}",
+            f"{s.riesz[i].bound:.1e}",
+            f"{s.hl[i].value:.6e}",
+            f"{s.hl_wave[i]:.6e}",
+            f"{s.hl[i].bound:.1e}",
+        )
+        for i in range(0, args.points, step)
+    ]
+    print(table(rows, ["x", "Riesz", "explicit", "bound", "HL", "explicit", "bound"]))
+    print(f"{secs:.1f} s")
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.riesz(s, zs, args.chart)
+        print(f"wrote {args.chart}")
+    return 0 if worst <= 1 else 1
 
 
 def cmd_debruijn(args) -> int:
@@ -718,6 +788,8 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(run=cmd_decls)
 
     s = sub.add_parser("forms", help="the statement library: RH and its equivalent forms")
+    s.add_argument("--audit", type=Path, help="match the root theorems of an audit JSON report")
+    s.add_argument("--out", type=Path, help="write the Markdown report here")
     s.set_defaults(run=cmd_forms)
 
     s = sub.add_parser("criteria", help="numerical checks of Robin, Lagarias, Li and Baez-Duarte")
@@ -727,7 +799,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--points", type=int, default=512)
     s.add_argument("--baez-duarte", type=int, default=0, metavar="N", help="d_N^2 up to N")
     s.add_argument("--chart", type=Path, help="plot d_N^2 log N to this image")
+    s.add_argument("--bcf-chart", type=Path, help="plot least squares against BCF")
     s.set_defaults(run=cmd_criteria)
+
+    s = sub.add_parser("riesz", help="Riesz and Hardy-Littlewood functions against the zeros")
+    s.add_argument("--xmax", type=float, default=1e9)
+    s.add_argument("--points", type=int, default=120)
+    s.add_argument("--kmax", type=float, default=2e7, help="largest n in the Moebius sums")
+    s.add_argument("--zeros", type=int, default=30)
+    s.add_argument("--chart", type=Path)
+    s.set_defaults(run=cmd_riesz)
 
     s = sub.add_parser("colossal", help="Robin's inequality on colossally abundant numbers")
     s.add_argument("--limit", type=float, default=1e8, help="largest prime factor")
