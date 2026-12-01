@@ -2,9 +2,9 @@ name: lean
 
 on:
   push:
-    paths: ["challenges/**", ".github/workflows/lean.yml"]
+    paths: ["challenges/**", "src/zeta_checker/judge.py", ".github/workflows/lean.yml"]
   pull_request:
-    paths: ["challenges/**", ".github/workflows/lean.yml"]
+    paths: ["challenges/**", "src/zeta_checker/judge.py", ".github/workflows/lean.yml"]
 
 permissions:
   contents: read
@@ -32,3 +32,73 @@ jobs:
         run: |
           lake build Challenges 2>&1 | tee challenges.log
           test "$(grep -ci "uses .sorry" challenges.log)" -eq "$(ls Challenges/*.lean | wc -l)"
+
+  comparator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      LANDRUN_REV: 5ed4a3db3a4ad930d577215c6b9abaa19df7f99f
+      LEAN4EXPORT_REV: 15f6055e299ad5b89345e533cc2192f4cc00f659
+      COMPARATOR_REV: 3927ad383f208ae977c340a91c48ac9b497d2097
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: landrun
+        run: |
+          CGO_ENABLED=0 GOBIN="$HOME/bin" go install "github.com/zouuup/landrun/cmd/landrun@$LANDRUN_REV"
+          cat /sys/kernel/security/lsm; echo
+          landrun --rox /usr --ro /etc -- true
+      - name: lean4export
+        run: |
+          git init -q lean4export
+          git -C lean4export fetch -q --depth 1 https://github.com/leanprover/lean4export "$LEAN4EXPORT_REV"
+          git -C lean4export checkout -q FETCH_HEAD
+          cp challenges/lean-toolchain lean4export/lean-toolchain
+          (cd lean4export && lake build lean4export)
+          cp lean4export/.lake/build/bin/lean4export "$HOME/bin/"
+      - name: comparator
+        run: |
+          git init -q comparator
+          git -C comparator fetch -q --depth 1 https://github.com/leanprover/comparator "$COMPARATOR_REV"
+          git -C comparator checkout -q FETCH_HEAD
+          (cd comparator && lake build comparator)
+          cp comparator/.lake/build/bin/comparator "$HOME/bin/"
+      - name: mathlib cache
+        working-directory: challenges
+        run: lake exe cache get
+      - run: pip install -e .
+      - name: user manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for _ in $(seq 30); do
+            systemctl --user --machine="$USER@" is-system-running 2>/dev/null && break
+            sleep 1
+          done
+      - name: judge
+        run: |
+          zeta-checker judge challenges/solutions/cases.json --root challenges --json judge.json \
+            --comparator "systemd-run --user --wait --pipe --collect --quiet \
+            --property=RestrictAddressFamilies=~AF_UNIX -E PATH=$PATH -E HOME=$HOME \
+            --working-directory=$PWD/challenges -- lake env comparator"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: judge
+          path: judge.json
