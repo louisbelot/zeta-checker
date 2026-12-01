@@ -70,6 +70,8 @@ zeta-checker riesz                      Riesz and Hardy-Littlewood against the z
 zeta-checker li                         Li coefficients from the contour, the zeros and intervals
 zeta-checker colossal                   Robin's inequality on every colossally abundant number
 zeta-checker debruijn                   zeros of the de Bruijn-Newman family H_t and their motion
+zeta-checker bounds                     Schoenfeld's and Büthe's prime bounds at every x to a limit
+zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
 ```
 
 `inventory`, `scan`, `statements`, `imports` and `decls` also take `--archive STEM --under DIR`
@@ -435,6 +437,50 @@ lower bound, so `Λ ≤ 0` written that way means RH only once de Bruijn's and N
 theorems are formalized as well. Rodgers and Tao proved Λ ≥ 0 (2018), so RH is
 equivalent to Λ = 0.
 
+## Comparator end to end
+
+The challenge files are only useful if comparator really rejects what it should, so
+the `lean` workflow runs it on seven solutions to one small challenge and checks every
+verdict. The challenge is `E2E/HalfPlaneIffRH.lean`:
+
+```lean
+theorem halfPlane_iff_rh : ZetaForms.HalfPlane ↔ RiemannHypothesis := sorry
+```
+
+`ZetaForms/Equivalences.lean` proves it, so one solution is real and the other six are
+planted failures:
+
+| solution | what it does | comparator says |
+|---|---|---|
+| `proof.lean` | uses `ZetaForms.halfPlane_iff_rh` | `Your solution is okay!` |
+| `statement.lean` | proves `RiemannHypothesis ↔ RiemannHypothesis` instead | theorem statement do not match |
+| `shadow.lean` | redefines `ZetaForms.HalfPlane := RiemannHypothesis`, then `Iff.rfl` | `Const does not match ... 'ZetaForms.HalfPlane'` |
+| `kind.lean` | states the theorem as an `axiom` | constant kind don't match |
+| `axiom.lean` | proves it from a new axiom | `Illegal axiom detected: 'half_plane_axiom'` |
+| `sorry.lean` | `:= sorry` | `Illegal axiom detected: 'sorryAx'` |
+| `kernel.lean` | adds `True.intro` as the proof with `debug.skipKernelTC` | `Lean default kernel rejects the solution` |
+
+`zeta-checker judge challenges/solutions/cases.json` writes each one to
+`challenges/Solution.lean` in turn, runs comparator, and fails unless the accepted one
+is accepted and each rejection names the expected reason. It also runs the static
+hatch scanner on each file. The scanner flags `kind`, `axiom`, `sorry` and `kernel`
+from the source alone; `statement` and `shadow` contain nothing suspicious as text and
+are caught only by comparing the exported environments, which is the point of
+comparator.
+
+The CI job builds the pieces at pinned commits: landrun from source (the commit the
+Lean FRO's lean-eval images use, since the tagged release lacks fixes comparator relies
+on), lean4export at the commit comparator's own manifest pins, rebuilt on the
+challenges' toolchain v4.33.1, and comparator at its v4.33.0 tag. Each run is wrapped
+in `systemd-run --user` with `RestrictAddressFamilies=~AF_UNIX`, as comparator's README
+asks, after enabling lingering for the runner user. First run: toolchain built in
+under a minute, Mathlib cache in 85 s, the seven cases in 10.5 min (165 s for the real
+proof, about 70 s for each early rejection, 120 s for the kernel replay).
+
+Comparator has since moved into Lake as `lake comparator` and `lake check` (Lean
+v4.35.0, bubblewrap instead of landrun). The challenges stay on v4.33.1 to match the
+development's Mathlib, so the standalone tool is the right one here.
+
 ## Numerical checks
 
 `criteria` checks the forms against the numbers, so a typo in a constant or an
@@ -743,6 +789,51 @@ proved, given Trudgian's bound, the absence of zeros below height 14, and correc
 interval routines in mpmath. At 40 digits and 1024 points the same code encloses `λ_100`
 in an interval of width 4e-16 around 118.6037753768. Decimal output rounds the endpoints
 outward.
+
+## Explicit bounds for primes
+
+Schoenfeld (1976) turned RH into explicit inequalities:
+`|ψ(x) - x| < √x log²x / 8π` for `x ≥ 73.2`, the same for `θ(x)` from `x ≥ 599`, and
+`|π(x) - li(x)| < √x log x / 8π` from `x ≥ 2657`. A single `x` where one fails would
+disprove RH. Büthe (2018) proved `|ψ(x) - x| ≤ 0.94√x` for `11 ≤ x ≤ 10^19` by a
+separate computation. `zeta-checker bounds --limit 1e9 --chart docs/bounds.png` checks all four for every real `x` up to a
+limit, not only at sample points.
+
+ψ, θ and π are step functions, so between two consecutive prime powers `q_k < q_(k+1)`
+the deviation from `x` (or from `li(x)`, which is increasing) is largest at one of the
+two ends, and the bound is smallest at the left end. Checking
+`max(v_k - g(q_k), g(q_(k+1)) - v_k) < B(q_k)` at every prime power covers the whole
+interval. A segmented sieve in numpy walks the primes in blocks of 4M; `li` is anchored
+with mpmath at the start of each block and integrated across each prime gap with 6-point
+Gauss-Legendre (error under 1e-8 against mpmath).
+
+```
+bound      c          k  stated from  last failure below  source
+psi        0.0397887  2  73.2         59                  Schoenfeld 1976, under RH
+theta      0.0397887  2  599          599                 Schoenfeld 1976, under RH
+pi         0.0397887  1  2657         2657                Schoenfeld 1976, under RH
+psi-buthe  0.94       0  11           11                  Buthe 2018, proved for x <= 1e19
+
+every x in [stated threshold, 1,000,000,000], 16.9 s
+bound      max ratio  at x  float error
+psi        0.995580   89    1.8e-01
+theta      0.995391   797   1.8e-01
+pi         0.980137   2657  9.1e-03
+psi-buthe  0.945687   13    1.8e-01
+psi(1,000,000,000) = 1000001595.990427, theta(1,000,000,000) = 999968978.577565, pi(1,000,000,000) = 50847534.000000
+theta(x) - x <= -1.2082 at x = 3: theta(x) < x throughout: True
+pi(x) - li(x) <= -0.0452 at x = 2: pi(x) < li(x) throughout: True
+```
+
+"Last failure below" is computed exactly on `[2, 10^4]`: the θ and π thresholds are
+sharp, each bound fails just below the prime 599 or 2657. The ψ bound already holds from
+59, so 73.2 is safe but not tight. The worst ratios sit right at the thresholds and fall
+off with `x`: by `10^8` they are 0.06, 0.12 and 0.13, while Büthe's bound, with no log
+factor, has its largest ratio between 0.72 and 0.86 in every decade from `10^2` on. The
+float column is `4 n ε` times the largest value in a block, far below the bound itself
+(Schoenfeld's `B(10^9) ≈ 5.4e5` for ψ).
+
+![Ratio of each prime-counting error to its bound](docs/bounds.png)
 
 ## Tests
 
