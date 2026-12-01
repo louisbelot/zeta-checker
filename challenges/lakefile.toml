@@ -12,3 +12,10 @@ name = "ZetaForms"
 [[lean_lib]]
 name = "Challenges"
 globs = ["Challenges.+"]
+
+[[lean_lib]]
+name = "E2E"
+globs = ["E2E.+"]
+
+[[lean_lib]]
+name = "Solution"

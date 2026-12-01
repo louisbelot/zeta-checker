@@ -1,0 +1,12 @@
+{
+  "config": "comparator/e2e/HalfPlaneIffRH.json",
+  "cases": [
+    {"solution": "proof.lean", "expect": "accept"},
+    {"solution": "statement.lean", "expect": "theorem statement do not match"},
+    {"solution": "shadow.lean", "expect": "Const does not match between challenge and target 'ZetaForms.HalfPlane'"},
+    {"solution": "kind.lean", "expect": "constant kind don't match"},
+    {"solution": "axiom.lean", "expect": "Illegal axiom detected: 'half_plane_axiom'"},
+    {"solution": "sorry.lean", "expect": "Illegal axiom detected: 'sorryAx'"},
+    {"solution": "kernel.lean", "expect": "Lean default kernel rejects the solution"}
+  ]
+}
