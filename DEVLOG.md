@@ -576,3 +576,87 @@ Next: comparator end to end in CI on the HalfPlane equivalence (landrun from sou
 lean4export at the pinned tag; comparator is now `lake comparator` in Lean v4.35.0, so
 note that too), manuscript triage for any PDF, and a browser view of the declaration
 graph.
+
+## 2026-12-01
+
+Comparator now runs end to end in CI on seven solutions with known verdicts, and a new
+`bounds` command checks Schoenfeld's RH bounds and Büthe's ψ bound at every real x up
+to 10^9.
+
+**Comparator in CI.** The challenge is `E2E/HalfPlaneIffRH.lean`,
+`halfPlane_iff_rh : ZetaForms.HalfPlane ↔ RiemannHypothesis`, which
+`ZetaForms/Equivalences.lean` already proves. It lives in its own `E2E` library so the
+form library and its one-to-one test with `Challenges/` stay as they were. Seven
+solutions sit in `challenges/solutions/` with the expected outcome in `cases.json`:
+the real proof, a different statement, a redefinition of `ZetaForms.HalfPlane`, the
+theorem stated as an axiom, a proof from a new axiom, `sorry`, and an ill-typed proof
+(`True.intro`) added with `addDecl` under `debug.skipKernelTC`. The expectation for a
+rejection is the reason comparator must print, not only a nonzero exit, so a solution
+rejected for the wrong reason (a build failure, say) fails the job.
+
+`zeta-checker judge` copies each solution to `challenges/Solution.lean`, runs the
+comparator command, and records the verdict, the reason (the `uncaught exception` line
+plus what follows), the time and the static scanner's hits. It refuses to run if a
+`Solution.lean` is already there, since it deletes its own at the end. Unit tests drive
+it with a fake comparator script: a faithful one gives every expected verdict, a lenient
+one that accepts everything fails all six planted cases.
+
+Toolchain, all pinned: landrun from source at the commit lean-eval's replay images use
+(their notes say the tagged release lacks fixes comparator needs); lean4export at
+15f6055, the commit comparator's v4.33.0 manifest pins, with its toolchain file
+replaced by the challenges' v4.33.1 because lean4export reads .olean files; comparator
+at the v4.33.0 tag. Comparator's README runs it under
+`systemd-run --user --property=RestrictAddressFamilies=~AF_UNIX` to close a landrun
+hole; on the runner that works after `loginctl enable-linger` and setting
+`XDG_RUNTIME_DIR`, with `--wait --pipe` in place of `--pty`.
+
+First run on a scratch branch passed every case. Build of the three tools 52 s, Mathlib
+cache 85 s, the seven cases 10.5 min: 165 s for the real proof (builds and replays the
+Equivalences closure), about 70 s for each early rejection, 120 s for the kernel case,
+which gets through statement and axiom checks and fails only at the replay. The static
+scanner flags four of the six planted files from the text alone; the different statement
+and the shadowed definition look clean as text and only the export comparison catches
+them.
+
+Comparator was merged into Lake in v4.35.0 as `lake comparator` and `lake check`,
+sandboxed with bubblewrap. Lean v4.35.0 also removes `Lean.reduceBool`, `reduceNat` and
+`trustCompiler`. The challenges stay on v4.33.1 with the development's Mathlib, so the
+standalone tool fits; the scanner keeps its rules for those names since older projects
+still use them.
+
+**Explicit bounds.** Schoenfeld (1976), under RH: `|ψ(x) - x|` and `|θ(x) - x|` below
+`√x log²x / 8π` from 73.2 and 599, and `|π(x) - li(x)|` below `√x log x / 8π` from
+2657. Büthe (2018): `|ψ(x) - x| ≤ 0.94√x` for `11 ≤ x ≤ 10^19`, proved by computation.
+
+Between consecutive prime powers each function is constant and the comparison function
+increases, so the deviation peaks at an end of the interval and the bound is least at
+its left end. Checking `max(v_k - g(q_k), g(q_(k+1)) - v_k) < B(q_k)` at every prime
+power covers every real x, which is stronger than sampling. A segmented numpy sieve runs
+in 4M blocks with the higher prime powers merged in; the last interval is closed with a
+sentinel at limit + 1. `li` is anchored with mpmath at each block start and integrated
+across prime gaps with 6-point Gauss-Legendre: 3 points left 2.6e-5 of error on the
+first gap [2, 3], 6 points stay under 1e-8 up to 10^4 and 1e-9 at 10^8. The rounding
+allowance is `4 n ε` times the largest value in a block, 0.18 at 10^9 against a bound
+of 5.4e5.
+
+`last_failure` finds the supremum of the failure set exactly on [2, 10^4]: per step
+interval, a failure at the right limit means the supremum is the next prime power,
+otherwise a failure at the left end is followed by a bisection for the root. θ and π
+fail right up to 599 and 2657, so Schoenfeld's thresholds are sharp. ψ already holds
+from 59, so 73.2 is safe with room. Büthe's bound fails right up to 11, matching his
+statement.
+
+To 10^9 in 16.9 s: π(10^9) = 50,847,534, θ(10^9) = 999,968,978.58, ψ(10^9) =
+1,000,001,595.99. Worst ratios to Schoenfeld's bounds are 0.9956 at x = 89, 0.9954 at
+797 and 0.9801 at 2657, falling to 0.06, 0.12 and 0.13 in the last decade. θ(x) < x and
+π(x) < li(x) for every x in [2, 10^9]. Büthe's ratio peaks at 0.946 at x = 13 and stays
+between 0.72 and 0.86 per decade after that. Tests check π(10^k) against the table to
+10^6, θ and ψ against trial division at 20,000, that block size doesn't change any
+result, the thresholds, and that a bound started below its threshold is caught.
+Chart in docs/bounds.png.
+
+Tests: 301 pass locally.
+
+Next: nanoda as a second kernel in the judge, more planted solutions (`implemented_by`,
+`native_decide`, a modified copy of a ZetaForms module), the explicit formula for ψ with
+a truncation bound, and Turing's method to certify the zero count to a height.
