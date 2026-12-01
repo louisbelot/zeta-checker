@@ -15,6 +15,7 @@ import mpmath
 from zeta_checker import (
     archive,
     audit,
+    bounds,
     colossal,
     criteria,
     debruijn,
@@ -679,6 +680,40 @@ def cmd_li(args) -> int:
     return 0
 
 
+def cmd_bounds(args) -> int:
+    print("|f(x) - g(x)| < c sqrt(x) log^k x from a stated threshold, c = 1/8pi for Schoenfeld")
+    rows = [
+        (b.name, f"{b.c:.6g}", b.power, f"{b.stated:g}", f"{bounds.last_failure(b):g}", b.source)
+        for b in bounds.BOUNDS
+    ]
+    print(table(rows, ["bound", "c", "k", "stated from", "last failure below", "source"]))
+    t = time.perf_counter()
+    s = bounds.scan(int(args.limit))
+    secs = time.perf_counter() - t
+    print(f"\nevery x in [stated threshold, {int(args.limit):,}], {secs:.1f} s")
+    rows = [
+        (n, f"{tr.ratio:.6f}", f"{tr.at:g}", f"{tr.rounding:.1e}") for n, tr in s.tracks.items()
+    ]
+    print(table(rows, ["bound", "max ratio", "at x", "float error"]))
+    print(", ".join(f"{k}({int(args.limit):,}) = {v:.6f}" for k, v in s.totals.items()))
+    for name, f, g in (("theta", "theta(x)", "x"), ("pi", "pi(x)", "li(x)")):
+        tr = s.tracks[name]
+        below = tr.above + tr.rounding < 0
+        print(f"{f} - {g} <= {tr.above:.4f} at x = {tr.above_at:g}: {f} < {g} throughout: {below}")
+    ks = sorted(s.tracks["psi"].decades)
+    cell = {n: {k: f"{r:.4f}" for k, r in tr.decades.items()} for n, tr in s.tracks.items()}
+    rows = [(f"1e{k}", *(cell[n].get(k, "-") for n in s.tracks)) for k in ks]
+    print("\nlargest ratio per decade")
+    print(table(rows, ["x from", *s.tracks]))
+    dump(args.json, {n: asdict(tr) for n, tr in s.tracks.items()})
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.bounds(s, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -833,6 +868,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dps", type=int, default=30)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_li)
+
+    s = sub.add_parser("bounds", help="Schoenfeld's and Buthe's prime bounds at every x")
+    s.add_argument("--limit", type=float, default=1e8)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_bounds)
 
     args = p.parse_args(argv)
     return args.run(args)
