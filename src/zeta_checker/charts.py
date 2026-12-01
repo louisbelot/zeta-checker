@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import matplotlib
@@ -169,6 +170,34 @@ def riesz(scan, zs, path: Path, xmin: float = 1e4) -> None:
     top.set_title(
         r"Riesz and Hardy-Littlewood functions, dashed: $\pm\sum_\rho |\Gamma/\zeta'(\rho)|$"
     )
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def bounds(scan, path: Path) -> None:
+    labels = {
+        "psi": r"$|\psi(x) - x|$",
+        "theta": r"$|\theta(x) - x|$",
+        "pi": r"$|\pi(x) - \mathrm{li}(x)|$",
+    }
+    labels["psi-buthe"] = labels["psi"] + r" vs $0.94\sqrt{x}$"
+    colors = {"psi": "#1f5fa8", "theta": "#2e8b57", "pi": "#c0392b", "psi-buthe": "#8e6bb8"}
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    for name, track in scan.tracks.items():
+        x, y = np.array(track.curve()).T
+        ax.step(x, y, where="pre", lw=1.2, color=colors[name], label=labels[name])
+    ax.axhline(1, color="0.3", lw=1, ls="--")
+    ax.set_xscale("log")
+    ax.set_ylim(0, 1.3)
+    ax.set_xlim(10, scan.limit)
+    ax.set_xlabel("$x$")
+    ax.set_ylabel("largest ratio to the bound in the bin")
+    top = f"$10^{{{math.log10(scan.limit):.3g}}}$"
+    ax.set_title(f"Explicit prime bounds, every $x$ from the stated threshold to {top}")
+    ax.legend(loc="upper right", ncol=2, frameon=False)
+    ax.grid(alpha=0.3, which="both")
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
