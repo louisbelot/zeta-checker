@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import shlex
 import sys
 import time
 from collections import Counter
@@ -25,6 +26,7 @@ from zeta_checker import (
     forms,
     hatches,
     imports,
+    judge,
     lake,
     li,
     manuscript,
@@ -714,6 +716,26 @@ def cmd_bounds(args) -> int:
     return 0
 
 
+def cmd_judge(args) -> int:
+    out = judge.run(args.cases, args.root, shlex.split(args.comparator))
+    rows = [
+        (
+            o.case.solution,
+            o.case.expect if o.case.expect == judge.ACCEPT else "reject",
+            "accept" if o.accepted else "reject",
+            "yes" if o.matched else "NO",
+            f"{o.seconds:.0f}",
+            ",".join(o.hatches) or "-",
+        )
+        for o in out
+    ]
+    print(table(rows, ["solution", "expected", "comparator", "as expected", "s", "static scan"]))
+    for o in out:
+        print(f"{o.case.solution}: {o.reason}")
+    dump(args.json, [asdict(o) for o in out])
+    return 0 if all(o.matched for o in out) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -874,6 +896,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_bounds)
+
+    s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
+    s.add_argument("cases", type=Path)
+    s.add_argument("--root", type=Path, default=Path("challenges"))
+    s.add_argument("--json", type=Path)
+    s.add_argument("--comparator", default="lake env comparator", help="command, config appended")
+    s.set_defaults(run=cmd_judge)
 
     args = p.parse_args(argv)
     return args.run(args)
