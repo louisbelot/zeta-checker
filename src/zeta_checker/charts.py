@@ -202,3 +202,59 @@ def bounds(scan, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def turing(g, S, T: float, path: Path) -> None:
+    from zeta_checker.zeros import trudgian
+
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    ax.plot(g, S, ".", ms=1, color="#1f5fa8", label=r"$S(\gamma_k^+)$")
+    ax.plot(g, S - 1, ".", ms=1, color="#7fa7d4", label=r"$S(\gamma_k^-)$")
+    t = np.linspace(3.0, T, 400)
+    b = np.array([float(trudgian(x)) for x in t])
+    ax.plot(t, b, color="#c0392b", lw=1.2, label="Trudgian's bound on $|S(t)|$")
+    ax.plot(t, -b, color="#c0392b", lw=1.2)
+    ax.axhline(0, color="0.3", lw=0.8)
+    ax.set_xlim(0, T)
+    ax.set_ylim(-b.max() * 1.15, b.max() * 1.4)
+    ax.set_xlabel("t")
+    ax.set_ylabel(r"$S(t) = N(t) - \theta(t)/\pi - 1$")
+    ax.set_title(f"All {len(g):,} zeros up to height {T:,.0f}, certified by Turing's method")
+    ax.legend(loc="upper right", ncol=3, frameon=False, markerscale=6)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def explicit(x, psi0, curves, chk, path: Path) -> None:
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.2), dpi=150)
+    a1.plot(x, psi0, color="0.15", lw=1.4, label=r"$\psi_0(x)$")
+    colors = ["#e3a33b", "#2e8b57", "#1f5fa8"]
+    for (m, y), c in zip(curves.items(), colors, strict=True):
+        a1.plot(x, y, color=c, lw=0.9, label=f"{m:,} zeros")
+    a1.set_xlim(x[0], x[-1])
+    a1.set_xlabel("$x$")
+    a1.set_ylabel(r"$\psi_0(x)$")
+    a1.set_title(
+        r"$x - \sum_\rho x^\rho/\rho - \log 2\pi - \frac{1}{2}\log(1 - x^{-2})$, truncated"
+    )
+    a1.legend(loc="upper left", frameon=False)
+    a1.grid(alpha=0.3)
+    bound = 2 * chk.x**1.5 * chk.tail
+    a2.plot(chk.x, np.abs(chk.residual), color="#1f5fa8", lw=0.8, label="|residual|")
+    a2.plot(chk.x, bound, color="#c0392b", lw=1.2, label="tail bound, RH above the height")
+    a2.plot(chk.x, chk.allowance, color="0.5", lw=1, ls="--", label="float and bracket allowance")
+    a2.set_xscale("log")
+    a2.set_yscale("log")
+    a2.set_xlim(chk.x[0], chk.x[-1])
+    a2.set_xlabel("$x$")
+    a2.set_ylabel("absolute error")
+    a2.set_title(rf"$\psi_1(x) = \int_0^x \psi$ against its formula with {chk.count:,} zeros")
+    a2.legend(loc="upper left", frameon=False)
+    a2.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
