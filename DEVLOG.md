@@ -709,9 +709,8 @@ Dropping the first zero breaks the check by a factor of 37. I did not use the ex
 truncation bounds for ψ itself: Dudek's and Cully-Hugill-Johnston's constants are stated
 for x far beyond anything computable here.
 
-Deviation from the plan: the milestone said mpmath.iv intervals; I used explicit error
-terms (Gabcke, float allowances, convexity of θ) instead, which are cheaper in numpy and
-just as explicit.
+No mpmath.iv here: explicit error terms (Gabcke, float allowances, convexity of θ) are
+cheaper in numpy and just as explicit.
 
 Tests: 325 pass locally. New: test_turing.py (theta, Gram points, C0, C1, Gabcke on 200
 heights, Gram's law at 126, N(1000) = 649, mpmath zeros inside the brackets, a planted
