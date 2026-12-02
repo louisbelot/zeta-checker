@@ -191,3 +191,24 @@ def test_riesz_command(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "Riesz: largest |sum - explicit| / truncation bound" in text
     assert png.exists()
+
+
+def test_turing_command(tmp_path, capsys):
+    png, out = tmp_path / "turing.png", tmp_path / "turing.json"
+    args = ["turing", "--height", "1500", "--every", "700", "--chart", str(png), "--json", str(out)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "N(1500) = 1069 certified: True" in text
+    assert "Rosser's rule holds in every block: True" in text
+    assert len(json.loads(out.read_text())["zeros"]) == 1069
+    assert png.exists()
+
+
+def test_explicit_command(tmp_path, capsys):
+    png = tmp_path / "explicit.png"
+    args = ["explicit", "--height", "1000", "--xmax", "1e4", "--points", "200", "--small", "20"]
+    assert main([*args, "--chart", str(png)]) == 0
+    text = capsys.readouterr().out
+    assert "649 zeros up to height 1000" in text
+    assert "inside the bound with the RH tail: True, with beta < 1: True" in text
+    assert png.exists()
