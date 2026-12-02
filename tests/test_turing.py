@@ -1,8 +1,17 @@
+import math
+
 import mpmath
 import numpy as np
 import pytest
 
-from zeta_checker import turing
+from zeta_checker import turing, zeros
+
+
+@pytest.fixture(scope="module")
+def run():
+    r = turing.gram_scan(1000.0, at=[1000.0])
+    turing.refine(r)
+    return r
 
 
 def test_theta_matches_mpmath():
@@ -43,3 +52,62 @@ def test_signs_drop_values_inside_the_error():
     s = turing.signs([14.134725141734693, 10.0, 15.0])
     assert list(s) == [0, -1, 1]
 
+
+def test_gram_law_first_fails_at_126(run):
+    assert run.bad_gram[0] == 126
+    assert all(b.rosser for b in run.blocks)
+
+
+def test_count_and_certificate_at_1000(run):
+    c = turing.turing(run, 1000.0)
+    assert c.count == run.count(1000.0) == 649
+    assert c.certified
+    lo, hi = zeros.count_bounds(1000.0)
+    assert lo <= c.count <= hi
+
+
+def test_brackets_hold_the_zeros(run):
+    for k in (1, 2, 35, 79, 80, 300, 649):
+        g = float(mpmath.zetazero(k).imag)
+        assert run.lo[k - 1] <= g <= run.hi[k - 1]
+    assert np.median(run.hi[:649] - run.lo[:649]) < 1e-4
+
+
+def test_missing_pair_is_caught(run):
+    t0 = float(run.g[run.good & (run.g > 800)][0])
+    assert turing.turing(run, t0).certified
+    k = run.count(t0) - 10
+    lo, hi = np.delete(run.lo, [k, k + 1]), np.delete(run.hi, [k, k + 1])
+    hidden = turing.Run(run.T, run.n, run.g, run.good, run.blocks, run.t, run.s, lo, hi)
+    c = turing.turing(hidden, t0)
+    assert c.count == run.count(t0) - 2
+    assert not c.certified
+
+
+def test_certificate_needs_height_and_a_sample(run):
+    with pytest.raises(ValueError, match="168 pi"):
+        turing.turing(run, 500.0)
+    with pytest.raises(ValueError, match="sample point"):
+        turing.turing(run, 900.123)
+
+
+def test_theta_integral_is_an_upper_bound():
+    a, b = 600.0, np.array([610.0, 650.0])
+    exact = [float(mpmath.quad(mpmath.siegeltheta, [a, x])) for x in b]
+    up = turing.theta_integral_upper(a, b)
+    assert np.all(up >= exact)
+    assert up == pytest.approx(exact, abs=5e-3)
+
+
+def test_count_zeros_certifies_every_height():
+    run, certs = turing.count_zeros(2000.0, every=500)
+    assert [c.count for c in certs][-1] == 1517
+    assert len(certs) == 4 and all(c.certified for c in certs)
+    assert all(c.t0 > turing.TRUDGIAN_FROM for c in certs)
+
+
+def test_jumps_stay_inside_trudgian(run):
+    g, S = turing.jumps(run, 649)
+    bound = np.array([float(zeros.trudgian(x)) for x in g])
+    assert np.all(np.abs(S) < bound) and np.all(np.abs(S - 1) < bound)
+    assert S[0] == pytest.approx(1 - float(mpmath.siegeltheta(g[0])) / math.pi - 1)
