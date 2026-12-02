@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from functools import cache
 
 import mpmath
@@ -94,3 +95,176 @@ def signs(t) -> np.ndarray:
     z, err = Z(t)
     return np.where(np.abs(z) > err, np.sign(z), 0).astype(int)
 
+
+@dataclass(frozen=True)
+class Block:
+    first: int
+    length: int
+    found: int
+    refined: int
+
+    @property
+    def rosser(self) -> bool:
+        return self.found >= self.length
+
+
+@dataclass(frozen=True)
+class Certificate:
+    t0: float
+    count: int
+    excess: float
+    h: float
+
+    @property
+    def certified(self) -> bool:
+        return self.excess < 1
+
+
+@dataclass
+class Run:
+    T: float
+    n: np.ndarray
+    g: np.ndarray
+    good: np.ndarray
+    blocks: list[Block]
+    t: np.ndarray
+    s: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+
+    def count(self, t: float) -> int:
+        return int(np.searchsorted(self.hi, t, side="right"))
+
+    @property
+    def ordinates(self) -> np.ndarray:
+        return (self.lo + self.hi) / 2
+
+    @property
+    def bad_gram(self) -> np.ndarray:
+        return self.n[~self.good]
+
+
+def _changes(s: np.ndarray) -> int:
+    s = s[s != 0]
+    return int(np.count_nonzero(s[1:] != s[:-1]))
+
+
+def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int):
+    k = b - a
+    found = _changes(sg[a : b + 1])
+    if found >= k:
+        return Block(a, k, found, 1), g[a : b + 1], sg[a : b + 1]
+    m = 2
+    while True:
+        frac = np.arange(m) / m
+        t = (g[a:b, None] + (g[a + 1 : b + 1] - g[a:b])[:, None] * frac).ravel()
+        t = np.append(t, g[b])
+        s = signs(t)
+        s[::m] = sg[a : b + 1]
+        found = _changes(s)
+        if found >= k or m >= max_split:
+            return Block(a, k, found, m), t, s
+        m *= 2
+
+
+def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=()) -> Run:
+    top = int(math.ceil(float(theta(T)) / math.pi)) + extra
+    n = np.arange(-1, top + 1)
+    g = gram(n)
+    sg = signs(g)
+    good = sg == np.where(n % 2 == 0, 1, -1)
+    idx = np.flatnonzero(good)
+    blocks, ts, ss = [], [g[: idx[0]]], [sg[: idx[0]]]
+    for a, b in zip(idx[:-1], idx[1:], strict=True):
+        blk, t, s = _block(g, sg, int(a), int(b), max_split)
+        blocks.append(blk)
+        ts.append(t[:-1])
+        ss.append(s[:-1])
+    ts.append(g[idx[-1] :])
+    ss.append(sg[idx[-1] :])
+    t, s = np.concatenate(ts), np.concatenate(ss)
+    if len(at):
+        extra_t = np.asarray(at, dtype=float)
+        t, s = np.concatenate((t, extra_t)), np.concatenate((s, signs(extra_t)))
+        order = np.argsort(t, kind="stable")
+        t, s = t[order], s[order]
+    keep = s != 0
+    t, s = t[keep], s[keep]
+    flip = np.flatnonzero(s[1:] != s[:-1])
+    return Run(T, n, g, good, blocks, t, s, t[flip], t[flip + 1])
+
+
+def refine(run: Run, iters: int = 48, width: float = 1e-10) -> None:
+    lo, hi = run.lo.copy(), run.hi.copy()
+    left = signs(lo)
+    low = np.flatnonzero(hi < GABCKE_FROM)
+    with mpmath.workdps(MP_DPS):
+        for k in low:
+            try:
+                x = float(mpmath.findroot(mpmath.siegelz, (lo[k], hi[k]), solver="anderson"))
+            except ValueError:
+                continue
+            a, b = x - width / 4, x + width / 4
+            if lo[k] < a and b < hi[k] and list(signs([a, b])) == [left[k], -left[k]]:
+                lo[k], hi[k] = a, b
+    live = hi - lo > width
+    for _ in range(iters):
+        if not live.any():
+            break
+        i = np.flatnonzero(live)
+        mid = (lo[i] + hi[i]) / 2
+        s = signs(mid)
+        same = s == left[i]
+        lo[i[same]] = mid[same]
+        other = (s != 0) & ~same
+        hi[i[other]] = mid[other]
+        live[i[s == 0]] = False
+        live[i] &= (hi[i] - lo[i]) > width
+    run.lo, run.hi = lo, hi
+
+
+def theta_integral_upper(a: float, b: np.ndarray, pieces: int = 64) -> np.ndarray:
+    knots = np.concatenate(([a], b))
+    frac = np.arange(pieces) / pieces
+    t = (knots[:-1, None] + np.diff(knots)[:, None] * frac).ravel()
+    t = np.append(t, knots[-1])
+    v = theta(t)
+    trap = np.concatenate(([0.0], np.cumsum(np.diff(t) * (v[1:] + v[:-1]) / 2)))
+    total = trap[::pieces][1:]
+    slack = (b - a) * (16 * EPS * np.abs(theta(b)) + 1e-13)
+    return total + slack
+
+
+def turing(run: Run, t0: float, max_intervals: int = 64) -> Certificate:
+    if t0 <= TRUDGIAN_FROM:
+        raise ValueError(f"t0 = {t0} is below 168 pi")
+    if not np.any(run.t == t0):
+        raise ValueError(f"t0 = {t0} is not a sample point with a certified sign")
+    c = run.count(t0)
+    j = int(np.searchsorted(run.g, t0, side="right"))
+    t1 = run.g[j : j + max_intervals]
+    if len(t1) == 0:
+        raise ValueError(f"no Gram points above t0 = {t0}; scan higher")
+    h = t1 - t0
+    inside = (run.hi > t0)[:, None] & (run.hi[:, None] <= t1)
+    steps = c * h + np.sum(np.where(inside, t1 - run.hi[:, None], 0.0), axis=0)
+    th = theta_integral_upper(t0, t1)
+    excess = (TRUDGIAN_A + TRUDGIAN_B * np.log(t1) - steps + h + th / np.pi) / h
+    k = int(np.argmin(excess))
+    return Certificate(float(t0), c, float(excess[k]), float(h[k]))
+
+
+def count_zeros(T: float, every: float | None = None) -> tuple[Run, list[Certificate]]:
+    run = gram_scan(T, at=[T])
+    refine(run)
+    heights = [T]
+    if every:
+        good = run.g[run.good]
+        for m in np.arange(every, T, every):
+            heights.append(float(good[np.searchsorted(good, max(m, TRUDGIAN_FROM), side="right")]))
+    return run, [turing(run, h) for h in sorted(set(heights))]
+
+
+def jumps(run: Run, k: int) -> tuple[np.ndarray, np.ndarray]:
+    g = run.ordinates[:k]
+    return g, np.arange(1, k + 1) - theta(g) / np.pi - 1
