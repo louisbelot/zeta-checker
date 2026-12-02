@@ -660,3 +660,63 @@ Tests: 301 pass locally.
 Next: nanoda as a second kernel in the judge, more planted solutions (`implemented_by`,
 `native_decide`, a modified copy of a ZetaForms module), the explicit formula for ψ with
 a truncation bound, and Turing's method to certify the zero count to a height.
+
+## 2026-12-02
+
+Turing's method and the explicit formula. Both use only zeros the tool finds and
+certifies itself, so the numerics no longer lean on mpmath's `zetazero` above height 200.
+
+**Z(t) with an error bar.** Riemann-Siegel with the `C0` and `C1` corrections and
+Gabcke's remainder `0.053 t^(-5/4)` for `t ≥ 200`. My first version had only `C0` and
+used 0.053 by mistake; comparing with mpmath showed errors ten times the bound, because
+0.053 belongs to the two-term formula (the one-term remainder is `0.127 t^(-3/4)`).
+Adding `C1` fixed it and also cut bracket widths by a factor of a few hundred near
+`t = 1000`. `C1` needs `Ψ'''`, done once as a degree-63 Chebyshev fit of mpmath's
+third derivative at 40 digits. `C0` is evaluated through the identity
+`cos A / cos B = (sin A0 / sin B0) · sin(A - A0) / sin(B - B0)` around the pole `p0`,
+where `A - A0 = 2π(p - p0)(p + p0 - 1)` factors exactly, so nothing cancels near
+`p = 1/4, 3/4`. The worst observed remainder over 4,500 heights in [200, 20000] is
+`0.0520 t^(-5/4)`: Gabcke's constant is nearly sharp, which is a decent sign that the
+formula and the bound are paired correctly. Below 200, signs come from mpmath at 20
+digits with no explicit remainder; that region only feeds the lower bound on the count.
+
+**Turing.** Sign changes at Gram points, Gram blocks between good points, Rosser's rule
+per block with refinement by doubling. Up to 10^4: 846 bad Gram points (first at 126, as
+known), 9361 blocks, the longest of length 3, Rosser's rule never fails. The upper bound
+is derived directly from Trudgian's `|∫ S| ≤ 2.067 + 0.059 log t2` rather than from the
+corollaries on the number of Gram blocks, since a 2025 paper notes a factor 2 in the
+block-count estimates of Brent and Trudgian. The derivation: missed zeros below `t` are
+nondecreasing in `t`, so `S(t) ≥ E + C(t) - θ(t)/π - 1` after `t0`, and integrating gives
+`E ≤ (2.067 + 0.059 log t1 - ∫(C - θ/π - 1)) / (t1 - t0)`. The integral of θ is bounded
+by the trapezoid rule (θ is convex for these t), and C steps at the right end of each
+bracket. Excess bounds come out between 0.026 and 0.047, far below 1, with `t1` chosen
+over the next 64 Gram points. N(10^4) = 10142, matching the published count and inside
+Trudgian's Riemann-von Mangoldt bracket [10138.81, 10147.12]. 3.7 s for the whole range.
+Brackets are bisected on certified signs only; below 200 an Anderson root solve plus a
+sign check at both ends of a 5e-11 bracket replaces 35 bisection steps through mpmath
+(9 s down to 3.7 s). Median width 1.8e-6, widest 0.027 near 8215.24, where |Z| stays
+under the error bar for a stretch.
+
+**Explicit formula.** ψ0 from 10, 100, 1000 and 10142 zeros at x = 10.5 .. 1e6 + 0.5;
+the full set is within 0.03 up to 1000 and 7 at 1e6. The rigorous part is ψ1, whose sum
+over zeros converges absolutely: residual against the formula at 3000 x up to 1e6,
+bounded by the tail `2 x^(β+1) Σ_{γ>T} γ⁻²` (sum bounded by parts with the exact N(T)
+and Trudgian's N(t) bound, 1.333e-4 at T = 10^4) plus allowances for float rounding and
+bracket widths. Largest ratio to the RH tail 0.0585 (at x = 2), 0.0124 above 10^5. The
+constant `ζ'(-1)/ζ(-1) = 12 log A - 1` and the trivial-zero sum
+`artanh(1/x) + (x/2) log(1 - x⁻²)` are tested against Glaisher's constant and the series.
+Dropping the first zero breaks the check by a factor of 37. I did not use the explicit
+truncation bounds for ψ itself: Dudek's and Cully-Hugill-Johnston's constants are stated
+for x far beyond anything computable here.
+
+Deviation from the plan: the milestone said mpmath.iv intervals; I used explicit error
+terms (Gabcke, float allowances, convexity of θ) instead, which are cheaper in numpy and
+just as explicit.
+
+Tests: 325 pass locally. New: test_turing.py (theta, Gram points, C0, C1, Gabcke on 200
+heights, Gram's law at 126, N(1000) = 649, mpmath zeros inside the brackets, a planted
+missing pair refused, theta integral bound) and test_explicit.py.
+
+Next: nanoda as a second kernel in the judge, more planted solutions, Büthe's
+RH-to-height implies Schoenfeld for small x, and Turing past 10^5 (the Gram scan is
+linear, the Turing integral is the cheap part).
