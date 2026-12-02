@@ -12,6 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import mpmath
+import numpy as np
 
 from zeta_checker import (
     archive,
@@ -22,6 +23,7 @@ from zeta_checker import (
     debruijn,
     declgraph,
     enclose,
+    explicit,
     fetch,
     forms,
     hatches,
@@ -33,6 +35,7 @@ from zeta_checker import (
     pdftext,
     riesz,
     statements,
+    turing,
     zeros,
 )
 from zeta_checker.reference import REFERENCES
@@ -716,6 +719,121 @@ def cmd_bounds(args) -> int:
     return 0
 
 
+def cmd_turing(args) -> int:
+    t = time.perf_counter()
+    run, certs = turing.count_zeros(args.height, args.every)
+    secs = time.perf_counter() - t
+    bad = run.bad_gram
+    longest = max(b.length for b in run.blocks)
+    broken = [b for b in run.blocks if not b.rosser]
+    refined = sum(b.refined > 1 for b in run.blocks)
+    print(f"Gram points g_-1 .. g_{run.n[-1]}, {len(bad)} bad, first {[int(n) for n in bad[:6]]}")
+    print(f"{len(run.blocks)} Gram blocks, longest {longest}, {refined} needed extra points")
+    print(f"Rosser's rule holds in every block: {not broken}")
+    rows = []
+    for c in certs:
+        smooth = float(turing.theta(c.t0)) / math.pi + 1
+        rows.append(
+            (
+                f"{c.t0:.4f}",
+                c.count,
+                f"{round(c.count - smooth, 4) + 0.0:+.4f}",
+                f"{c.h:.2f}",
+                f"{c.excess:.4f}",
+            )
+        )
+    print("\nN(t0) - (zeros found below t0) <= excess, so N(t0) is exact when excess < 1")
+    print(table(rows, ["t0", "zeros found", "S(t0)", "h", "excess bound"]))
+    top = certs[-1]
+    lo, hi = zeros.count_bounds(top.t0)
+    print(f"\nN({top.t0:g}) = {top.count} certified: {all(c.certified for c in certs)}")
+    print(f"Riemann-von Mangoldt with Trudgian's error: {float(lo):.2f} <= N <= {float(hi):.2f}")
+    k = top.count
+    w = run.hi[:k] - run.lo[:k]
+    print(
+        f"every zero below {top.t0:g} is simple and on the line; bracket widths median "
+        f"{np.median(w):.1e}, widest {w.max():.1e} at {run.ordinates[np.argmax(w)]:.3f}"
+    )
+    print(f"{secs:.1f} s")
+    body = {
+        "certificates": [asdict(c) for c in certs],
+        "bad_gram": [int(n) for n in bad],
+        "zeros": [[float(a), float(b)] for a, b in zip(run.lo[:k], run.hi[:k], strict=True)],
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.turing(*turing.jumps(run, k), top.t0, args.chart)
+        print(f"wrote {args.chart}")
+    return 0 if all(c.certified for c in certs) and not broken else 1
+
+
+def cmd_explicit(args) -> int:
+    run, certs = turing.count_zeros(args.height)
+    top = certs[0]
+    if not top.certified:
+        print(f"could not certify N({args.height:g})")
+        return 1
+    k = top.count
+    gammas = run.ordinates[:k]
+    print(f"{k} zeros up to height {top.t0:g}, each in a certified bracket")
+    q, w = explicit.prime_powers(int(args.xmax) + 2)
+    xs = np.array([10.5, 100.5, 1000.5, 10**4 + 0.5, 10**5 + 0.5, 10**6 + 0.5])
+    xs = xs[xs <= args.xmax + 1]
+    ks = [10, 100, 1000, k]
+    exact = explicit.psi0(xs, q, w)
+    diffs = {m: explicit.psi0_formula(xs, gammas[:m]) - exact for m in ks}
+    rows = [
+        (f"{x:.1f}", f"{v:.4f}", *(f"{diffs[m][i]:+.4f}" for m in ks))
+        for i, (x, v) in enumerate(zip(xs, exact, strict=True))
+    ]
+    print("\nformula minus psi0(x), with K zeros")
+    print(table(rows, ["x", "psi0(x)", *(f"K={m}" for m in ks)]))
+    x = np.geomspace(2, args.xmax, args.points)
+    chk = explicit.check_psi1(x, run.lo[:k], run.hi[:k], top.t0)
+    rh, unc = chk.ratio(0.5), chk.ratio(1.0)
+    rows = []
+    decade = np.minimum(np.floor(np.log10(x)), math.ceil(math.log10(args.xmax)) - 1)
+    for d in range(int(decade.max()) + 1):
+        sel = decade == d
+        if sel.any():
+            i = np.flatnonzero(sel)[np.argmax(np.abs(chk.residual[sel]))]
+            rows.append(
+                (
+                    f"1e{d}",
+                    f"{chk.residual[i]:+.3e}",
+                    f"{chk.allowance[i]:.1e}",
+                    f"{rh[sel].max():.4f}",
+                    f"{unc[sel].max():.2e}",
+                )
+            )
+    print(f"\npsi1(x) = int_0^x psi against its formula at {args.points} x in [2, {args.xmax:g}]")
+    print(f"sum over zeros above the height of 1/gamma^2 <= {chk.tail:.4e}")
+    print(table(rows, ["x from", "worst residual", "allowance", "ratio, RH tail", "ratio, beta<1"]))
+    print(f"inside the bound with the RH tail: {chk.holds(0.5)}, with beta < 1: {chk.holds(1.0)}")
+    body = {
+        "zeros": k,
+        "height": top.t0,
+        "tail": chk.tail,
+        "psi0": {"x": xs.tolist(), "value": exact.tolist()}
+        | {f"K={m}": d.tolist() for m, d in diffs.items()},
+        "x": x.tolist(),
+        "residual": chk.residual.tolist(),
+        "allowance": chk.allowance.tolist(),
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        xl = np.linspace(2, args.small, 4000)
+        q1, w1 = explicit.prime_powers(int(args.small) + 2)
+        curves = {m: explicit.psi0_formula(xl, gammas[:m]) for m in (10, 100, k)}
+        charts.explicit(xl, explicit.psi0(xl, q1, w1), curves, chk, args.chart)
+        print(f"wrote {args.chart}")
+    return 0 if chk.holds(1.0) else 1
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator))
     rows = [
@@ -896,6 +1014,22 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_bounds)
+
+    s = sub.add_parser("turing", help="count the zeros to a height by Turing's method")
+    s.add_argument("--height", type=float, default=1e4)
+    s.add_argument("--every", type=float, default=1000, help="also certify near each multiple")
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_turing)
+
+    s = sub.add_parser("explicit", help="explicit formulas for psi and psi1 from the zeros")
+    s.add_argument("--height", type=float, default=1e4)
+    s.add_argument("--xmax", type=float, default=1e6)
+    s.add_argument("--points", type=int, default=3000)
+    s.add_argument("--small", type=float, default=40, help="x range of the psi0 panel")
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_explicit)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
