@@ -69,6 +69,7 @@ zeta-checker criteria                   Robin, Lagarias, Li and Báez-Duarte, nu
 zeta-checker riesz                      Riesz and Hardy-Littlewood against the zeros
 zeta-checker li                         Li coefficients from the contour, the zeros and intervals
 zeta-checker colossal                   Robin's inequality on every colossally abundant number
+zeta-checker nicolas                    Nicolas's inequality at every primorial
 zeta-checker debruijn                   zeros of the de Bruijn-Newman family H_t and their motion
 zeta-checker bounds                     Schoenfeld's and Büthe's prime bounds at every x to a limit
 zeta-checker sharp                      36 published prime bounds: where each one really starts to hold
@@ -332,6 +333,7 @@ the development). `ZetaForms` holds one `def ... : Prop` per form:
 | `GRHHalfPlane` | `χ.LFunction s ≠ 0` for `1/2 < re s`, away from the pole of `χ = 1` | standard |
 | `Robin` | `σ(n) < e^γ n log log n` for `n > 5040` | Robin 1984 |
 | `Lagarias` | `σ(n) ≤ H_n + exp(H_n) log H_n` for `n ≥ 1` | Lagarias 2002 |
+| `Nicolas` | `N/φ(N) > e^γ log log N` for every primorial `N = n#`, `n ≥ 2` | Nicolas 1983 |
 | `Mertens` | `\|Σ_{n≤x} μ(n)\| ≤ C x^(1/2+ε)` | Littlewood 1912 |
 | `Riesz` | `\|x Σ_n μ(n)/n² e^(-x/n²)\| ≤ C x^(1/4+ε)` for `x ≥ 1` | Riesz 1916 |
 | `HardyLittlewood` | `\|Σ_n μ(n)/n (e^(-x/n²) - 1)\| ≤ C x^(-1/4+ε)` for `x ≥ 1` | Hardy-Littlewood 1916 |
@@ -678,6 +680,35 @@ to about 1.64 near log N = 1000, then settles onto 1.393 and oscillates around i
 (1.370 at log N = 3.9e9, 1.376 at the end). A finite range can't decide a limsup; the
 check that matters is that the margin stays positive. Morrill and Platt pushed the
 same check to 10^(10^13.099), well past this.
+
+## Nicolas's inequality on primorials
+
+Nicolas (1983) proved that RH holds exactly when `N_k/φ(N_k) > e^γ log log N_k` for every
+primorial `N_k = 2·3·5···p_k`; if RH fails, the inequality fails for infinitely many `k`.
+`ZetaForms.Nicolas` states it with Mathlib's `primorial` and `Nat.totient`. Nicolas
+(2012) also showed that under RH the normalized gap
+`c(n) = (n/φ(n) - e^γ log log n)√(log n)` has limsup `e^γ(2 + β)`, where
+`β = Σ_ρ 1/(ρ(1-ρ)) = 2 + γ - log 4π`. The tests recompute β from the 1581 certified
+zeros below 2000 plus the smooth tail of the count; it agrees to 3e-9.
+
+`zeta-checker nicolas` checks the inequality at every primorial with `p ≤ limit`.
+`log(N_k/φ(N_k))` is the running sum of `-log1p(-1/p)` and `log N_k = θ(p)`, so the check
+is the sign of `Σ -log(1 - 1/p) - γ - log log θ(p)`, with the same explicit float error
+bound as `sharp`.
+
+```
+$ zeta-checker nicolas --limit 1e9 --chart docs/nicolas.png
+N_k/phi(N_k) > e^gamma log log N_k at all 50,847,534 primorials with p <= 1,000,000,000
+22.6 s, log(N/phi(N)) = 3.608474171, log N = theta = 999968978.577565
+smallest margin log(N/phi(N)) - gamma - log log log N = 2.980305e-06 at p = 999,999,937, float error 2.3e-10: holds True
+c(N_k) = (N/phi(N) - e^gamma log log N) sqrt(log N): largest 4.062836 at p = 317, last above e^gamma(2 + beta) = 3.644415 at p = 1,591,873
+```
+
+The margin shrinks like `2/(√p log p)` and is still 10^4 times the float error at
+`p = 10^9`. `c(N_k)` peaks at 4.0628 at `p = 317`, sits above Nicolas's limsup for small
+primorials and drops below it for good (up to `10^9`) after `p = 1591873`.
+
+![c(N_k) per bin against e^gamma(2 + beta)](docs/nicolas.png)
 
 ## The de Bruijn-Newman flow
 
