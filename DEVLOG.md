@@ -815,3 +815,9 @@ Nicolas (2012, Acta Arith. 155) shows that under RH the limsup of
 for small `p`, and is below it from `p = 1591873` to `10^9`, where it is near 3.50. The
 largest value is checked against exact primorials in mpmath at 40 digits, and the last
 crossing against a plain Python loop with `math.log1p`.
+
+And von Koch's form (1901): RH iff `|π(x) - li(x)| = O(√x log x)`. Mathlib v4.33.1 has
+no logarithmic integral, so `ZetaForms.VonKoch` uses `∫_2^x dt/log t`, which differs from
+`li(x)` by the constant `li(2) = 1.045...` and so gives the same O-statement. Schoenfeld's
+explicit `√x log x / 8π` version needs `li` itself and waits until it can be defined
+cleanly. Built in the lean workflow on a scratch branch first.
