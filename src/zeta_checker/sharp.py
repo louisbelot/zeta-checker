@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -245,6 +246,18 @@ class Check:
             if slack[j] < self.margin:
                 self.margin, self.margin_at = float(slack[j]), float(xs[j])
 
+    def state(self) -> tuple:
+        return self.worst, self.worst_at, self.last, self.margin, self.margin_at
+
+    def absorb(self, st: tuple) -> None:
+        worst, worst_at, last, margin, margin_at = st
+        if worst > self.worst:
+            self.worst, self.worst_at = worst, worst_at
+        if last is not None:
+            self.last = last if self.last is None else max(self.last, last)
+        if margin < self.margin:
+            self.margin, self.margin_at = margin, margin_at
+
 
 @dataclass
 class Scan:
@@ -287,11 +300,55 @@ def _run(checks: list[Check], limit: int, segs, state: dict) -> dict:
     return state
 
 
-def scan(limit: int, ineqs=CATALOG, seg: int = 1 << 22) -> Scan:
+def _totals(job) -> dict:
+    limit, lo, hi = job
+    base, hq, hw = _context(limit)
+    out = {}
+    for kind, (q, w) in bounds.events(lo, hi, base, hq, hw).items():
+        local = np.cumsum(w)
+        out[kind] = (int(q[-1]) if len(q) else None, float(local[-1]) if len(w) else 0.0, len(w))
+    return out
+
+
+def _advance(state: dict, tot: dict) -> dict:
+    nxt = {}
+    for kind, (q0, v0, drift) in state.items():
+        qlast, t, m = tot[kind]
+        q = q0 if qlast is None else qlast
+        v = v0 + t
+        nxt[kind] = (q, v, drift + EPS * (m * t + 8 * max(float(q), v)))
+    return nxt
+
+
+def _chunk(job) -> dict:
+    floors, limit, segs, state = job
+    checks = [Check(BY_NAME[n], f) for n, f in floors.items()]
+    _run(checks, limit, segs, state)
+    return {ck.ineq.name: ck.state() for ck in checks}
+
+
+def scan(limit: int, ineqs=CATALOG, seg: int = 1 << 22, workers: int = 1) -> Scan:
     checks = {i.name: Check(i, floor(i)) for i in ineqs}
     end = limit + 1
     segs = [(lo, min(lo + seg, end)) for lo in range(3, end, seg)]
-    state = _run(list(checks.values()), limit, segs, _start())
+    state = _start()
+    if workers <= 1:
+        state = _run(list(checks.values()), limit, segs, state)
+    else:
+        starts = []
+        with ProcessPoolExecutor(workers) as ex:
+            for tot in ex.map(_totals, [(limit, lo, hi) for lo, hi in segs]):
+                starts.append(state)
+                state = _advance(state, tot)
+            cuts = np.linspace(0, len(segs), min(len(segs), 4 * workers) + 1).astype(int)
+            floors = {n: ck.floor for n, ck in checks.items()}
+            jobs = [
+                (floors, limit, segs[a:b], starts[a])
+                for a, b in zip(cuts[:-1], cuts[1:], strict=True)
+            ]
+            for res in ex.map(_chunk, jobs):
+                for name, st in res.items():
+                    checks[name].absorb(st)
     hq = _context(limit)[1]
     for ck in checks.values():
         ck.tight = None if ck.ineq.start > limit else _tight(ck, hq)

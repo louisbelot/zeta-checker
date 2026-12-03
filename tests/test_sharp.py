@@ -108,6 +108,15 @@ def test_prime_counts(run):
     assert run.totals["pi"] == 78498
 
 
+def test_workers_give_the_same_answer():
+    a = sharp.scan(10**6, seg=1 << 14)
+    b = sharp.scan(10**6, seg=1 << 14, workers=2)
+    assert a.totals == b.totals
+    for n, ck in a.checks.items():
+        assert ck.state() == pytest.approx(b.checks[n].state(), nan_ok=True)
+        assert ck.tight == b.checks[n].tight
+
+
 @pytest.mark.parametrize(
     "n,want", [(0, 0), (1, 0), (2, 1), (100, 25), (10**6, 78498), (10**9, 50847534)]
 )
