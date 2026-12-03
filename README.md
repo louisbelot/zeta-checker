@@ -71,6 +71,7 @@ zeta-checker li                         Li coefficients from the contour, the ze
 zeta-checker colossal                   Robin's inequality on every colossally abundant number
 zeta-checker debruijn                   zeros of the de Bruijn-Newman family H_t and their motion
 zeta-checker bounds                     Schoenfeld's and Büthe's prime bounds at every x to a limit
+zeta-checker sharp                      36 published prime bounds: where each one really starts to hold
 zeta-checker turing                     every zero to a height, counted and certified (Turing 1953)
 zeta-checker explicit                   von Mangoldt's explicit formulas for ψ and ψ1 from the zeros
 zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
@@ -836,6 +837,79 @@ float column is `4 n ε` times the largest value in a block, far below the bound
 (Schoenfeld's `B(10^9) ≈ 5.4e5` for ψ).
 
 ![Ratio of each prime-counting error to its bound](docs/bounds.png)
+
+## Where the explicit bounds start to hold
+
+`zeta-checker sharp` goes further than `bounds`: 36 inequalities for π, θ and ψ from
+Rosser and Schoenfeld (1962), Dusart's preprint (arXiv:1002.0442v1: the whole table of
+Theorem 5.2 and the six π bounds of Theorem 6.9), and the RH-conditional bounds of
+Schoenfeld (1976), Lee and Nosal (arXiv:2312.05628) and Büthe. For each one it finds the
+last real `x` where the inequality fails and the best constant on the checked range,
+exactly rather than at sample points.
+
+Every bound is written as `f(x) ≤ a(x) + c·b(x)` (or `≥`), or `x/(log x - c)` for the pole
+forms, increasing in `x` and in `c`. On a step `[q_k, q_(k+1))` where `f` is constant, an
+upper bound is tightest at the left end and a lower bound at the right end, so one
+evaluation per step settles the whole interval. Solving `g(x, c) = f(x)` for `c` gives the
+effective constant on that step, and its max (or min) over all steps is the smallest
+constant that works on the range. Some shapes are not increasing near `x = 2` (`x/log x`
+below `e`, the pole forms below `e^(c+1)`), so each bound has a floor, found on a grid and
+tested to `10^12`, and nothing below it is claimed. Float error is carried as an explicit
+bound (`j ε S_j` for a running sum, one ulp per block carry) and subtracted from every
+margin.
+
+```
+$ zeta-checker sharp --limit 1e10
+every x in [2, 10,000,000,000], 16 workers, 401.9 s
+psi(10,000,000,000) = 10000042119.833460, theta(10,000,000,000) = 9999939830.657766, pi(10,000,000,000) = 455052511.000000
+bound              side   c        stated from  fails up to    sharp  c* on range                  verdict
+pi-rs-1            lower  1        17           17             yes    1.04502 at 29                holds
+pi-rs-2            upper  1.25506  1            -              -      1.25506 at 113               holds
+theta-rs-4         lower  -0.5     563          563            yes    -0.493055 at 569             holds
+psi-rs-1           upper  1.03883  0            -              -      1.03882 at 113               holds
+pi-dusart-2        upper  1.2762   1            -              -      1.2761 at 1627               holds
+pi-dusart-4        upper  1.1      60184        60183.7365969  yes    1.09996 at 60184             holds
+pi-dusart-5        lower  2        88783        88789          -      1.99056 at 88789             FAILS
+pi-dusart-6        upper  2.334    2.95365e+09  2953652301.44  -      2.334 at 2.95365e+09         FAILS
+theta-eta1-0.001   abs    0.001    9.08995e+08  908994923      yes    0.000999799 at 9.08995e+08   holds
+theta-eta2-0.01    abs    0.01     7.71313e+09  7713133853     yes    0.0099994 at 7.71313e+09     holds
+theta-eta3-10      abs    10       32321        32321          yes    9.90891 at 32323             holds
+psi-schoenfeld     abs    1        73.2         59             no     0.918094 at 97               holds
+psi-lee-nosal      abs    1        101          101            yes    0.96255 at 223               holds
+theta-lee-nosal    abs    1        2657         2657           yes    0.979609 at 3299             holds
+pi-dusart-5: pi(88783) = 8596 by Lucy's method, bound there 8596.04240458926, holds from 88789
+pi-dusart-6: pi(2.95365e+09) = 142325757 by Lucy's method, bound there 142325756.337876, holds from 2953652301.44
+
+RH verified to height T gives Schoenfeld's bounds while 4.92 sqrt(x/log x) <= T
+verification         T          x up to
+Platt 2017           3.061e+10  1.896e+21
+Platt-Trudgian 2021  3e+12      2.169e+25
+```
+
+(14 of the 36 rows shown.) Twenty of the stated thresholds are sharp. Nineteen are the
+prime where the bound starts to hold, from 17 up to Dusart's 7713133853; Dusart's 60184
+for `π < x/(log x - 1.1)` sits in the gap where the bound starts to hold at 60183.74. The
+constants attained at small `x` land where the papers put them: 1.25506 is
+`30 log 113 / 113`, Dusart's 1.2762 is chosen at `p_258 = 1627`, 1.03883 is `ψ(113)/113`.
+Schoenfeld's ψ bound already holds from 59, which is the threshold Büthe later stated.
+
+Two of Dusart's π bounds, as printed in the arXiv preprint, do not hold from their
+stated threshold. The lower bound with constant 2 fails on `[88782.51, 88789)`, where
+`π = 8596`, and holds from the next prime. The upper bound with 2.334 fails from
+2953652287 up to 2953652301.44. The counts at both points are recomputed by Lucy's
+`O(x^(3/4))` prime-counting method, independent of the sieve, and the bound by mpmath at
+40 digits.
+
+The scan runs in two passes over blocks of 4M: the first sieves each block and returns
+its last prime power, weight total and count, which gives every chunk its exact starting
+state; the second checks the chunks in separate processes and merges the results. The
+answer is bit-identical to the one-process scan.
+
+![Dusart's theta bounds against the running maximum](docs/sharp.png)
+
+Each red point is one row `(x_k, η_k)` of Dusart's table; the blue line is the largest
+value of `|θ(x) - x| log^k x / x` from `x` up to `10^10`. A point sitting on the line is a
+sharp threshold.
 
 ## Counting the zeros: Turing's method
 
