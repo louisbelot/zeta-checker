@@ -223,3 +223,10 @@ def test_sharp_command(tmp_path, capsys):
     body = json.loads(out.read_text())
     assert body["pi-rs-1"]["last"] == 17 and body["pi-dusart-5"]["holds"] is False
     assert "pi-dusart-6" not in body
+
+
+def test_nicolas_command(capsys):
+    assert main(["nicolas", "--limit", "1e5"]) == 0
+    text = capsys.readouterr().out
+    assert "at all 9,592 primorials" in text and "holds True" in text
+    assert "largest 4.062836 at p = 317" in text
