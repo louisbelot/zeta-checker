@@ -25,3 +25,11 @@ def test_bounds_chart(tmp_path):
     out = tmp_path / "p.png"
     charts.bounds(bounds.scan(10**5), out)
     assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_sharp_chart(tmp_path):
+    from zeta_checker import sharp
+
+    out = tmp_path / "s.png"
+    charts.sharp(sharp.scan(10**5), out)
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"

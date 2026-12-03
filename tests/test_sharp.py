@@ -113,7 +113,9 @@ def test_workers_give_the_same_answer():
     b = sharp.scan(10**6, seg=1 << 14, workers=2)
     assert a.totals == b.totals
     for n, ck in a.checks.items():
-        assert ck.state() == pytest.approx(b.checks[n].state(), nan_ok=True)
+        *head, bins = ck.state()
+        assert head == pytest.approx(b.checks[n].state()[:-1], nan_ok=True)
+        assert bins == pytest.approx(b.checks[n].bins)
         assert ck.tight == b.checks[n].tight
 
 

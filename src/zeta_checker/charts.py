@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.ticker import FuncFormatter  # noqa: E402
 
 from zeta_checker.criteria import LANDREAU_RICHARD  # noqa: E402
 
@@ -254,6 +255,34 @@ def explicit(x, psi0, curves, chk, path: Path) -> None:
     a2.set_title(rf"$\psi_1(x) = \int_0^x \psi$ against its formula with {chk.count:,} zeros")
     a2.legend(loc="upper left", frameon=False)
     a2.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def sharp(scan, path: Path) -> None:
+    from zeta_checker.sharp import DUSART_THETA
+
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4), dpi=150)
+    for ax, k in zip(axes, (1, 2, 3), strict=True):
+        rows = [(x0, eta) for kk, eta, x0 in DUSART_THETA if kk == k]
+        ck = scan.checks[f"theta-eta{k}-{rows[0][1]:g}"]
+        x, y = np.array(ck.curve()).T
+        ax.step(x, y, where="post", lw=1.3, color="#1f5fa8", label="largest value from $x$ on")
+        px, py = np.array([(x0, eta) for x0, eta in rows if x0 <= scan.limit]).T
+        ax.plot(px, py, "o", ms=5, color="#c0392b", label=r"Dusart's $(x_k, \eta_k)$")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(2, scan.limit)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: ""))
+        ax.set_xlabel("$x$")
+        ax.set_title(rf"$|\theta(x) - x| \, \log^{k} x \, / \, x$")
+        ax.grid(alpha=0.3, which="both")
+    axes[0].legend(loc="lower left", frameon=False)
+    top = f"$10^{{{math.log10(scan.limit):.3g}}}$"
+    fig.suptitle(rf"Dusart's bounds on $\theta$ against every $x$ up to {top}")
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
