@@ -32,6 +32,7 @@ from zeta_checker import (
     lake,
     li,
     manuscript,
+    nicolas,
     pdftext,
     riesz,
     sharp,
@@ -780,6 +781,29 @@ def cmd_sharp(args) -> int:
     return 0
 
 
+def cmd_nicolas(args) -> int:
+    limit = int(args.limit)
+    t = time.perf_counter()
+    s = nicolas.scan(limit)
+    secs = time.perf_counter() - t
+    print(f"N_k/phi(N_k) > e^gamma log log N_k at all {s.count:,} primorials with p <= {limit:,}")
+    print(f"{secs:.1f} s, log(N/phi(N)) = {s.log_ratio:.9f}, log N = theta = {s.theta:.6f}")
+    print(
+        f"smallest margin log(N/phi(N)) - gamma - log log log N = {s.margin:.6e} at p = "
+        f"{s.margin_at:,}, float error {s.error:.1e}: holds {s.holds}"
+    )
+    print(
+        f"c(N_k) = (N/phi(N) - e^gamma log log N) sqrt(log N): largest {s.cmax:.6f} at p = "
+        f"{s.cmax_at}, last above e^gamma(2 + beta) = {nicolas.LIMSUP:.6f} at p = {s.last_above:,}"
+    )
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.nicolas(s, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_turing(args) -> int:
     t = time.perf_counter()
     run, certs = turing.count_zeros(args.height, args.every)
@@ -1082,6 +1106,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_sharp)
+
+    s = sub.add_parser("nicolas", help="Nicolas's inequality at every primorial")
+    s.add_argument("--limit", type=float, default=1e8)
+    s.add_argument("--chart", type=Path)
+    s.set_defaults(run=cmd_nicolas)
 
     s = sub.add_parser("turing", help="count the zeros to a height by Turing's method")
     s.add_argument("--height", type=float, default=1e4)
