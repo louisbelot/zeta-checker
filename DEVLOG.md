@@ -821,3 +821,8 @@ no logarithmic integral, so `ZetaForms.VonKoch` uses `∫_2^x dt/log t`, which d
 `li(x)` by the constant `li(2) = 1.045...` and so gives the same O-statement. Schoenfeld's
 explicit `√x log x / 8π` version needs `li` itself and waits until it can be defined
 cleanly. Built in the lean workflow on a scratch branch first.
+
+The `sharp` scan to 10^11 finished in 3239 s on 16 workers (while the test suite and a
+Lean CI job also ran). Same verdicts for all 36 bounds, the same 20 sharp thresholds and
+the same two Dusart failures; `π(10^11) = 4118054813`, `θ(x) < x` on the whole range, and
+the best constant for `π > x/log x` is now 1.04304 at the right end.

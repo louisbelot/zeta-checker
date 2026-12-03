@@ -924,6 +924,10 @@ for `π < x/(log x - 1.1)` sits in the gap where the bound starts to hold at 601
 constants attained at small `x` land where the papers put them: 1.25506 is
 `30 log 113 / 113`, Dusart's 1.2762 is chosen at `p_258 = 1627`, 1.03883 is `ψ(113)/113`.
 Schoenfeld's ψ bound already holds from 59, which is the threshold Büthe later stated.
+The same scan to `10^11` took 54 minutes and changed nothing in the table except one
+best constant: `π(x) log x / x` is still drifting down to 1, so for `π > x/log x` the
+minimum moves to the end of the range (1.04304 at `10^11`, against 1.04502 at 29 when the
+scan stops at `10^10`). `π(10^11) = 4118054813` and `θ(x) < x` throughout.
 
 Two of Dusart's π bounds, as printed in the arXiv preprint, do not hold from their
 stated threshold. The lower bound with constant 2 fails on `[88782.51, 88789)`, where
