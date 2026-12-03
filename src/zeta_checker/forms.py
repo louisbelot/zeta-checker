@@ -76,6 +76,15 @@ FORMS = (
         "(harmonic n : ℝ) + Real.exp (harmonic n : ℝ) * Real.log (harmonic n : ℝ)",
     ),
     _form(
+        "Nicolas",
+        "ZetaForms/Primorial.lean",
+        "equivalent to RH",
+        "Nicolas 1983",
+        ("primorial", "totient"),
+        "∀ n : ℕ, 2 ≤ n → Real.exp Real.eulerMascheroniConstant * "
+        "Real.log (Real.log (primorial n)) < (primorial n : ℝ) / (Nat.totient (primorial n))",
+    ),
+    _form(
         "Mertens",
         "ZetaForms/Mertens.lean",
         "equivalent to RH",
