@@ -370,6 +370,31 @@ def _tight(ck: Check, hq: np.ndarray) -> bool | None:
     return not any(lo < p < hi for p in inside)
 
 
+PLATT_2017 = 3.0610046e10
+PLATT_TRUDGIAN_2021 = 3e12
+
+
+def buthe_range(T: float) -> float:
+    y = (T / 4.92) ** 2
+    x = y * math.log(y)
+    for _ in range(100):
+        nxt = y * math.log(x)
+        if abs(nxt - x) <= 1e-15 * x:
+            return nxt
+        x = nxt
+    return x
+
+
+ZERO_FREE = (
+    ("Mossinghoff-Trudgian-Yang 2024", 5.558691, 2.0),
+    ("Bellotti-Trudgian-Yang 2026", 4.896, 3.0),
+)
+
+
+def zero_free_width(R: float, t: float) -> float:
+    return 1 / (R * math.log(t))
+
+
 def prime_count(n: int) -> int:
     if n < 2:
         return 0
