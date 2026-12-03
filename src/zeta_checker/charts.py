@@ -287,3 +287,25 @@ def sharp(scan, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def nicolas(scan, path: Path) -> None:
+    from zeta_checker.nicolas import LIMSUP
+
+    x, lo, hi = np.array([r for r in scan.curve() if r[0] >= 5]).T
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    ax.fill_between(x, lo, hi, step="post", color="#1f5fa8", alpha=0.35, lw=0)
+    ax.step(x, hi, where="post", lw=1.1, color="#1f5fa8", label=r"$c(N_k)$, range per bin")
+    ax.axhline(LIMSUP, color="#c0392b", lw=1.2, ls="--", label=r"$e^\gamma(2+\beta)$")
+    ax.set_xscale("log")
+    ax.set_xlim(5, scan.limit)
+    ax.set_xlabel("largest prime $p$ in the primorial $N_k$")
+    ax.set_ylabel(r"$(N_k/\varphi(N_k) - e^\gamma \log\log N_k)\sqrt{\log N_k}$")
+    top = f"$10^{{{math.log10(scan.limit):.3g}}}$"
+    ax.set_title(rf"Nicolas's inequality at every primorial with $p \leq$ {top}")
+    ax.legend(loc="lower left", frameon=False)
+    ax.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
