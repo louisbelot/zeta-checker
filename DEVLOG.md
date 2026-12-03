@@ -797,3 +797,21 @@ and π(10^9)), plus the chart and the CLI.
 
 Next: the scan to 10^11 (about an hour on 16 workers), Nicolas's criterion on primorials,
 and nanoda as a second kernel in the judge.
+
+Later the same day: Nicolas's criterion. `ZetaForms.Nicolas` states
+`e^γ log log N < N/φ(N)` for every primorial `N = primorial n`, `n ≥ 2`, with Mathlib's
+`primorial` and `Nat.totient`, plus a comparator challenge and config; it built in the
+lean workflow on a scratch branch before going to main. `zeta-checker nicolas` checks it
+at every primorial with `p ≤ 10^9` in 23 s: the running sum of `-log1p(-1/p)` against
+`γ + log θ(p)` under the log, with the float error carried the same way as in `sharp`.
+Smallest margin 2.98e-6 at `p = 999999937`, about 1.3e4 times the error bound. The margin
+decays like `2/(√p log p)`.
+
+Nicolas (2012, Acta Arith. 155) shows that under RH the limsup of
+`c(n) = (n/φ(n) - e^γ log log n)√(log n)` is `e^γ(2 + β) = 3.6444150964`, with
+`β = 2 + γ - log 4π`. The test sums `2/(1/4 + γ²)` over the 1581 certified zeros below
+2000 and adds the smooth tail `(log(T/2π) + 1)/(πT)`: it agrees with the closed form to
+3.3e-9. On primorials, `c(N_k)` climbs to 4.0628 at `p = 317`, stays above the limsup
+for small `p`, and is below it from `p = 1591873` to `10^9`, where it is near 3.50. The
+largest value is checked against exact primorials in mpmath at 40 digits, and the last
+crossing against a plain Python loop with `math.log1p`.
