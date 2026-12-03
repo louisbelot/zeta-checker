@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Challenges.Nicolas",
+  "solution_module": "Solution",
+  "theorem_names": ["nicolas"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+  "enable_nanoda": false
+}
