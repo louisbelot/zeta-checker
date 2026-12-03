@@ -212,3 +212,14 @@ def test_explicit_command(tmp_path, capsys):
     assert "649 zeros up to height 1000" in text
     assert "inside the bound with the RH tail: True, with beta < 1: True" in text
     assert png.exists()
+
+
+def test_sharp_command(tmp_path, capsys):
+    out = tmp_path / "sharp.json"
+    assert main(["sharp", "--limit", "1e5", "--workers", "1", "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "pi-dusart-5: pi(88783) = 8596 by Lucy's method" in text
+    assert "holds from 88789" in text
+    body = json.loads(out.read_text())
+    assert body["pi-rs-1"]["last"] == 17 and body["pi-dusart-5"]["holds"] is False
+    assert "pi-dusart-6" not in body
