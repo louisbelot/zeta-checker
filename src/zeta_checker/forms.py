@@ -85,6 +85,15 @@ FORMS = (
         "Real.log (Real.log (primorial n)) < (primorial n : ℝ) / (Nat.totient (primorial n))",
     ),
     _form(
+        "VonKoch",
+        "ZetaForms/VonKoch.lean",
+        "equivalent to RH",
+        "von Koch 1901",
+        ("primeCounting",),
+        "∃ C : ℝ, ∀ x : ℝ, 2 ≤ x → |(Nat.primeCounting ⌊x⌋₊ : ℝ) - "
+        "∫ t in (2 : ℝ)..x, 1 / Real.log t| ≤ C * Real.sqrt x * Real.log x",
+    ),
+    _form(
         "Mertens",
         "ZetaForms/Mertens.lean",
         "equivalent to RH",
