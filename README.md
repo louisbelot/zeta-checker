@@ -334,6 +334,7 @@ the development). `ZetaForms` holds one `def ... : Prop` per form:
 | `Robin` | `σ(n) < e^γ n log log n` for `n > 5040` | Robin 1984 |
 | `Lagarias` | `σ(n) ≤ H_n + exp(H_n) log H_n` for `n ≥ 1` | Lagarias 2002 |
 | `Nicolas` | `N/φ(N) > e^γ log log N` for every primorial `N = n#`, `n ≥ 2` | Nicolas 1983 |
+| `VonKoch` | `\|π(x) - ∫_2^x dt/log t\| ≤ C √x log x` for `x ≥ 2` | von Koch 1901 |
 | `Mertens` | `\|Σ_{n≤x} μ(n)\| ≤ C x^(1/2+ε)` | Littlewood 1912 |
 | `Riesz` | `\|x Σ_n μ(n)/n² e^(-x/n²)\| ≤ C x^(1/4+ε)` for `x ≥ 1` | Riesz 1916 |
 | `HardyLittlewood` | `\|Σ_n μ(n)/n (e^(-x/n²) - 1)\| ≤ C x^(-1/4+ε)` for `x ≥ 1` | Hardy-Littlewood 1916 |
