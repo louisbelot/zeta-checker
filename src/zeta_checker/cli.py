@@ -34,6 +34,7 @@ from zeta_checker import (
     manuscript,
     pdftext,
     riesz,
+    sharp,
     statements,
     turing,
     zeros,
@@ -719,6 +720,66 @@ def cmd_bounds(args) -> int:
     return 0
 
 
+def cmd_sharp(args) -> int:
+    limit = int(args.limit)
+    t = time.perf_counter()
+    s = sharp.scan(limit, workers=args.workers)
+    secs = time.perf_counter() - t
+    print(f"every x in [2, {limit:,}], {args.workers} workers, {secs:.1f} s")
+    print(", ".join(f"{k}({limit:,}) = {v:.6f}" for k, v in s.totals.items()))
+    rows = []
+    for name, ck in s.checks.items():
+        i = ck.ineq
+        if i.start > limit:
+            verdict, cstar = "beyond limit", "-"
+        else:
+            verdict = "holds" if ck.holds else "FAILS"
+            cstar = f"{ck.cstar:.6g} at {ck.worst_at:g}"
+        last = "-" if ck.last is None else f"{ck.last:.12g}"
+        tight = {True: "yes", False: "no", None: "-"}[ck.tight]
+        rows.append((name, i.side, f"{i.c:g}", f"{i.start:g}", last, tight, cstar, verdict))
+    head = ["bound", "side", "c", "stated from", "fails up to", "sharp", "c* on range", "verdict"]
+    print(table(rows, head))
+    for name, ck in s.checks.items():
+        i = ck.ineq
+        if i.kind == "pi" and i.start <= limit and not ck.holds:
+            n, g = sharp.witness(i, i.start)
+            print(
+                f"{name}: pi({i.start:g}) = {n} by Lucy's method, "
+                f"bound there {mpmath.nstr(g, 15)}, holds from {ck.last:.12g}"
+            )
+    print("\nsources: " + "; ".join(sorted({ck.ineq.source for ck in s.checks.values()})))
+    rows = [
+        (src, f"{T:.6g}", f"{sharp.buthe_range(T):.4g}")
+        for src, T in (
+            ("Platt 2017", sharp.PLATT_2017),
+            ("Platt-Trudgian 2021", sharp.PLATT_TRUDGIAN_2021),
+        )
+    ]
+    print("\nRH verified to height T gives Schoenfeld's bounds while 4.92 sqrt(x/log x) <= T")
+    print(table(rows, ["verification", "T", "x up to"]))
+    rows = [
+        (src, f"{R:g}", f"{t0:g}", f"{sharp.zero_free_width(R, 3e12):.6g}")
+        for src, R, t0 in sharp.ZERO_FREE
+    ]
+    print("\nzeta(s) != 0 for re s >= 1 - 1/(R log t)")
+    print(table(rows, ["region", "R", "t from", "width at t = 3e12"]))
+    dump(
+        args.json,
+        {
+            n: {"last": ck.last, "cstar": ck.cstar, "at": ck.worst_at, "holds": ck.holds}
+            for n, ck in s.checks.items()
+            if ck.ineq.start <= limit
+        },
+    )
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.sharp(s, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_turing(args) -> int:
     t = time.perf_counter()
     run, certs = turing.count_zeros(args.height, args.every)
@@ -1014,6 +1075,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_bounds)
+
+    s = sub.add_parser("sharp", help="where explicit prime bounds really start to hold")
+    s.add_argument("--limit", type=float, default=1e8)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_sharp)
 
     s = sub.add_parser("turing", help="count the zeros to a height by Turing's method")
     s.add_argument("--height", type=float, default=1e4)
