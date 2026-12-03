@@ -205,6 +205,7 @@ class Check:
     margin: float = math.inf
     margin_at: float = math.nan
     tight: bool | None = None
+    bins: dict[int, float] = field(default_factory=dict)
 
     @property
     def x0(self) -> float:
@@ -229,6 +230,8 @@ class Check:
             liv = None if liv is None else np.append(liv[:cut], float(mpmath.li(i.upto)))
         for s, c in _sides(i):
             xs, hi, vv, H, slack = _eval(i, q, v, liv, err, self.floor, s, c)
+            if len(xs):
+                bounds.bin_max(self.bins, np.floor(bounds.BINS * np.log2(xs)), s * H)
             bad = np.flatnonzero(slack <= 0)
             if len(bad):
                 k = bad[-1]
@@ -247,16 +250,25 @@ class Check:
                 self.margin, self.margin_at = float(slack[j]), float(xs[j])
 
     def state(self) -> tuple:
-        return self.worst, self.worst_at, self.last, self.margin, self.margin_at
+        return self.worst, self.worst_at, self.last, self.margin, self.margin_at, self.bins
 
     def absorb(self, st: tuple) -> None:
-        worst, worst_at, last, margin, margin_at = st
+        worst, worst_at, last, margin, margin_at, bins = st
         if worst > self.worst:
             self.worst, self.worst_at = worst, worst_at
         if last is not None:
             self.last = last if self.last is None else max(self.last, last)
         if margin < self.margin:
             self.margin, self.margin_at = margin, margin_at
+        for k, e in bins.items():
+            self.bins[k] = max(self.bins.get(k, -math.inf), e)
+
+    def curve(self) -> list[tuple[float, float]]:
+        out, top = [], -math.inf
+        for k in sorted(self.bins, reverse=True):
+            top = max(top, self.bins[k])
+            out.append((2.0 ** (k / bounds.BINS), top))
+        return out[::-1]
 
 
 @dataclass
