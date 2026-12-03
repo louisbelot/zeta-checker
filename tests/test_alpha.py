@@ -92,7 +92,8 @@ def _bound(stmt: str) -> list[str]:
 def _rename_all(stmt: str, rng: random.Random) -> str:
     pool = [f"v{rng.randrange(10**6)}" for _ in range(40)]
     mapping = dict(zip(_bound(stmt), pool, strict=False))
-    pattern = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, mapping)) + r")(?![\w'])")
+    names = "|".join(map(re.escape, mapping))
+    pattern = re.compile(r"(?<!\w)(?:(?<=\.\.)|(?<!\.))(" + names + r")(?![\w'])")
     return pattern.sub(lambda m: mapping[m.group()], stmt)
 
 
