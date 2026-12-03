@@ -311,3 +311,30 @@ def _tight(ck: Check, hq: np.ndarray) -> bool | None:
     if ck.ineq.kind == "psi":
         inside += [int(p) for p in hq if a <= p < b]
     return not any(lo < p < hi for p in inside)
+
+
+def prime_count(n: int) -> int:
+    if n < 2:
+        return 0
+    r = math.isqrt(n)
+    V = np.array([n // i for i in range(1, r + 1)] + list(range(n // r - 1, 0, -1)), dtype=np.int64)
+    S = V - 1
+    small = n // r - 1
+
+    def at(v):
+        return np.where(v <= small, len(V) - v, n // np.maximum(v, 1) - 1)
+
+    for p in range(2, r + 1):
+        sp = S[at(p - 1)]
+        if S[at(p)] == sp:
+            continue
+        m = int(np.searchsorted(-V, -p * p, side="right"))
+        S[:m] -= S[at(V[:m] // p)] - sp
+    return int(S[0])
+
+
+def witness(i: Ineq, x: float, dps: int = 40) -> tuple[int, mpmath.mpf]:
+    with mpmath.workdps(dps):
+        X = mpmath.mpf(x)
+        g = X / (mpmath.log(X) - i.c) if i.a is None else i.a.mp(X) + i.c * i.b.mp(X)
+    return prime_count(math.floor(x)), g

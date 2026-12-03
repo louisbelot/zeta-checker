@@ -106,3 +106,23 @@ def test_floors_make_every_bound_increasing():
 def test_prime_counts(run):
     assert run.totals == pytest.approx(sharp.scan(10**6).totals, rel=1e-13)
     assert run.totals["pi"] == 78498
+
+
+@pytest.mark.parametrize(
+    "n,want", [(0, 0), (1, 0), (2, 1), (100, 25), (10**6, 78498), (10**9, 50847534)]
+)
+def test_prime_count_by_lucy(n, want):
+    assert sharp.prime_count(n) == want
+
+
+def test_prime_count_against_the_sieve():
+    P = bounds.primes_upto(5000)
+    for n in range(2, 5000, 37):
+        assert sharp.prime_count(n) == int((P <= n).sum())
+
+
+def test_witness_confirms_both_dusart_failures():
+    n, g = sharp.witness(sharp.BY_NAME["pi-dusart-5"], 88783)
+    assert n == 8596 and g > n
+    n, g = sharp.witness(sharp.BY_NAME["pi-dusart-6"], 2_953_652_287)
+    assert n == 142_325_757 and g < n
