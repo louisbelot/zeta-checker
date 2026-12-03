@@ -108,7 +108,7 @@ def last_failure(bound: Bound, n: int = 10_000) -> float:
     return worst
 
 
-def _bin_max(acc: dict[int, float], keys: np.ndarray, r: np.ndarray) -> None:
+def bin_max(acc: dict[int, float], keys: np.ndarray, r: np.ndarray) -> None:
     for k in np.unique(keys):
         top = float(r[keys == k].max())
         acc[int(k)] = max(acc.get(int(k), 0.0), top)
@@ -135,8 +135,8 @@ class Track:
             i = int(np.argmax(np.where(keep, r, -np.inf)))
             if r[i] > self.ratio:
                 self.ratio, self.at = float(r[i]), float(x0[i])
-            _bin_max(self.bins, np.floor(BINS * np.log2(x0[keep])), r[keep])
-            _bin_max(self.decades, np.floor(np.log10(x0[keep])), r[keep])
+            bin_max(self.bins, np.floor(BINS * np.log2(x0[keep])), r[keep])
+            bin_max(self.decades, np.floor(np.log10(x0[keep])), r[keep])
         signed = v[:-1] - t[:-1]
         j = int(np.argmax(signed))
         if signed[j] > self.above:
@@ -155,7 +155,7 @@ class Scan:
     totals: dict[str, float]
 
 
-def _events(lo, hi, base, hq, hw):
+def events(lo, hi, base, hq, hw):
     P = segment_primes(lo, hi, base)
     logs = np.log(P.astype(float))
     sel = (hq >= lo) & (hq < hi)
@@ -175,7 +175,7 @@ def scan(limit: int, seg: int = 1 << 22, starts: dict[str, float] | None = None)
     end = limit + 1
     for lo in range(3, end, seg):
         hi = min(lo + seg, end)
-        for kind, (q, w) in _events(lo, hi, base, hq, hw).items():
+        for kind, (q, w) in events(lo, hi, base, hq, hw).items():
             q0, v0 = carry[kind]
             v = v0 + np.concatenate(([0.0], np.cumsum(w)))
             q = np.concatenate(([q0], q))
