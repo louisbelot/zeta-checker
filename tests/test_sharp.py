@@ -117,6 +117,13 @@ def test_workers_give_the_same_answer():
         assert ck.tight == b.checks[n].tight
 
 
+def test_buthe_range_solves_the_condition():
+    for T in (1e4, sharp.PLATT_2017, sharp.PLATT_TRUDGIAN_2021):
+        x = sharp.buthe_range(T)
+        assert 4.92 * math.sqrt(x / math.log(x)) == pytest.approx(T, rel=1e-13)
+    assert 1.8e21 < sharp.buthe_range(sharp.PLATT_2017) < 2.0e21
+
+
 @pytest.mark.parametrize(
     "n,want", [(0, 0), (1, 0), (2, 1), (100, 25), (10**6, 78498), (10**9, 50847534)]
 )
