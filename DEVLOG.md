@@ -719,3 +719,81 @@ missing pair refused, theta integral bound) and test_explicit.py.
 Next: nanoda as a second kernel in the judge, more planted solutions, Büthe's
 RH-to-height implies Schoenfeld for small x, and Turing past 10^5 (the Gram scan is
 linear, the Turing integral is the cheap part).
+
+## 2026-12-03
+
+Where the explicit prime bounds really start to hold. `zeta-checker sharp` takes 36
+published inequalities for π, θ and ψ and checks each one at every real x up to 10^10,
+reporting the exact point where it starts to hold and the best constant on the range.
+
+**The catalogue.** Rosser and Schoenfeld 1962 (π > x/log x from 17, π < 1.25506 x/log x,
+the 1/2 and 3/2 corrections, x/(log x - 1/2) and x/(log x - 3/2), θ < 1.01624x,
+ψ < 1.03883x and the θ bounds from 41 and 563), Dusart's preprint arXiv:1002.0442v1
+(Theorem 5.2's whole table of `|θ(x) - x| < η_k x/log^k x` for `x ≥ x_k`, twelve rows,
+and the six π bounds of Theorem 6.9), and the RH-conditional ones: Schoenfeld 1976,
+Lee-Nosal (arXiv:2312.05628, `√x log x (log x - log log x)/8π` from 101 for ψ and 2657 for
+θ, plus their Theorem 1.1 from 11) and Büthe's `0.94√x`. Every statement was copied from
+the paper text, not from secondary sources.
+
+**One engine for all of them.** Each bound is `f(x) ≤ a(x) + c·b(x)` or `≥`, or the pole
+form `x/(log x - c)`, with the bound increasing in both x and c. On a step `[q_k, q_(k+1))`
+where f is the constant v, an upper bound is worst at the left end and a lower bound at
+the right end, so one evaluation per step decides the whole interval. Solving for c
+gives the effective constant `h(x, v)`, and the best constant on a range is just the max
+(or min) of h over the steps: exact, not sampled. The engine needs `g` increasing in x,
+which fails near x = 2 for some shapes (x/log x decreases below e, `x + 1300x/log^4 x`
+below about 35, the pole forms below `e^(c+1)`), so each bound gets a floor found on a
+dense grid and tested to 10^12; nothing below its floor is claimed. Where a bound fails,
+the last failing point is exact: the next prime for a lower bound, a bisection on
+`h(x, v) = c` for an upper one.
+
+**Rounding.** No compensated summation: the scan carries a bound on its own float error.
+Within a block of n weights the cumsum error at index j is at most `j ε S_j`, the carry
+adds `ε |v|` per block, and evaluating g costs a few ulps of x. At 10^10 the allowance is
+about 0.4 against margins of 8 or more at the large thresholds; at the tight small-x
+constants the margins are 1e-4 and the allowance is 1e-13.
+
+**Results to 10^10.** Twenty stated thresholds are sharp. 11, 17, 41, 59, 67, 101, 563, 599,
+2657, 5393, 32321, 3594641, 89967803, 122568683, 158822621, 908994923 and 7713133853 are
+each the prime where a bound starts to hold (599 and 2657 twice). `π < x/(log x - 1.1)` fails
+up to 60183.74 and holds from Dusart's 60184. The constants attained at small x come out
+where the papers say: 1.25506 is `30 log 113/113 = 1.2550587`, Dusart's 1.2762 is
+`(258 log 1627/1627 - 1) log 1627 = 1.27610` at p_258 = 1627, 1.2323 and 3.965 are θ at 11
+and 59, and 1.03883 is ψ(113)/113 = 1.038821. Schoenfeld's ψ bound holds from 59 (stated
+73.2), which matches Büthe's later statement `x > 59`.
+
+Two statements in the arXiv text do not hold from the threshold printed there:
+
+- Theorem 6.9, `π(x) ≥ x/log x (1 + 1/log x + 2/log²x)` for `x ≥ 88783`: π = 8596 on
+  [88771, 88789) and the bound is 8596.042 at 88783; it holds from the next prime, 88789.
+- Theorem 6.9, `π(x) ≤ x/log x (1 + 1/log x + 2.334/log²x)` for `x ≥ 2953652287`:
+  π(2953652287) = 142325757 and the bound there is 142325756.338; it holds from
+  2953652301.44 to 10^10.
+
+Both counts are confirmed independently of the sieve by Lucy's O(x^(3/4)) prime count and
+the bound by mpmath at 40 digits (`sharp.witness`). Later papers cite the 2953652287
+threshold; I have not checked the published journal version.
+
+**Parallel scan.** Two passes over blocks of 4M: the first sieves each block and returns
+its last event, its weight total and its event count, which gives every chunk its exact
+starting values (count, θ, ψ and error allowance) by the same float operations as the
+serial loop; the second runs the checks on 64 chunks in 16 processes and merges max/min
+states. Results are bit-identical to the serial scan (tested). 10^9 takes 131 s in one
+process and 44 s on 16 workers; 10^10 takes 402 s. Only a 3x speedup: the first pass
+sieves everything a second time and the 16 threads run on 8 physical cores. Horner form
+for the `x/log^j x` sums halved the serial time before that (23 s to 11 s at 10^8).
+
+**Büthe 2016 and the zero-free regions.** RH verified to height T gives Schoenfeld's
+bounds while `4.92 √(x/log x) ≤ T`: Platt's 3.061e10 covers x up to 1.896e21 (the paper's
+1.89e21) and Platt-Trudgian's 3e12 up to 2.169e25. The classical zero-free region
+`σ ≥ 1 - 1/(R log t)` has R = 5.558691 (Mossinghoff-Trudgian-Yang, t ≥ 2) and now
+R = 4.896 (Bellotti-Trudgian-Yang, arXiv:2603.21490, t ≥ 3), a 13.5% wider region at
+every height.
+
+Tests: new test_sharp.py (every sharp threshold above, the attained constants against
+independent formulas, both Dusart failures with exact witnesses, a constant 1e-5 too
+small is caught, floors monotone to 10^12, serial equals parallel, Lucy against the sieve
+and π(10^9)), plus the chart and the CLI.
+
+Next: the scan to 10^11 (about an hour on 16 workers), Nicolas's criterion on primorials,
+and nanoda as a second kernel in the judge.
