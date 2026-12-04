@@ -111,3 +111,16 @@ def test_jumps_stay_inside_trudgian(run):
     bound = np.array([float(zeros.trudgian(x)) for x in g])
     assert np.all(np.abs(S) < bound) and np.all(np.abs(S - 1) < bound)
     assert S[0] == pytest.approx(1 - float(mpmath.siegeltheta(g[0])) / math.pi - 1)
+
+
+def test_tighten_keeps_each_zero_in_a_certified_bracket():
+    r = turing.gram_scan(600.0, at=[600.0])
+    turing.refine(r)
+    idx = np.argsort(r.hi - r.lo)[-8:]
+    turing.tighten(r, idx, width=1e-9)
+    for k in idx:
+        lo, hi = float(r.lo[k]), float(r.hi[k])
+        assert hi - lo <= 1e-9
+        with mpmath.workdps(20):
+            assert mpmath.siegelz(lo) * mpmath.siegelz(hi) < 0
+            assert lo < mpmath.zetazero(int(k) + 1).imag < hi

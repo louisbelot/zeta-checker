@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import cache
 
@@ -220,6 +221,56 @@ def refine(run: Run, iters: int = 48, width: float = 1e-10) -> None:
         hi[i[other]] = mid[other]
         live[i[s == 0]] = False
         live[i] &= (hi[i] - lo[i]) > width
+    run.lo, run.hi = lo, hi
+
+
+def _mp_z(t: float) -> float:
+    with mpmath.workdps(MP_DPS):
+        return float(mpmath.siegelz(t))
+
+
+def _sharpen(job) -> tuple[float, float]:
+    lo, hi, width = job
+    if hi - lo <= width:
+        return lo, hi
+    za, zb = _mp_z(lo), _mp_z(hi)
+    if abs(za) <= MP_ERR or abs(zb) <= MP_ERR or za * zb > 0:
+        return lo, hi
+    for _ in range(64):
+        if hi - lo <= width:
+            break
+        x = (lo * zb - hi * za) / (zb - za)
+        d = width / 4
+        x = min(max(x, lo + d), hi - d)
+        a, b = x - d, x + d
+        fa, fb = _mp_z(a), _mp_z(b)
+        if abs(fa) > MP_ERR and abs(fb) > MP_ERR and fa * fb < 0 and fa * za > 0:
+            return a, b
+        sure_a, sure_b = abs(fa) > MP_ERR, abs(fb) > MP_ERR
+        if not (sure_a or sure_b):
+            break
+        if sure_b and fb * za > 0:
+            lo, za = b, fb
+        elif sure_a and fa * za > 0:
+            lo, za = a, fa
+        if sure_a and fa * zb > 0:
+            hi, zb = a, fa
+        elif sure_b and fb * zb > 0:
+            hi, zb = b, fb
+    return lo, hi
+
+
+def tighten(run: Run, idx, width: float = 1e-9, workers: int = 1) -> None:
+    idx = np.asarray(idx, dtype=int)
+    jobs = [(float(run.lo[k]), float(run.hi[k]), width) for k in idx]
+    if workers > 1:
+        with ProcessPoolExecutor(workers) as ex:
+            out = list(ex.map(_sharpen, jobs, chunksize=16))
+    else:
+        out = [_sharpen(j) for j in jobs]
+    lo, hi = run.lo.copy(), run.hi.copy()
+    for k, (a, b) in zip(idx, out, strict=True):
+        lo[k], hi[k] = a, b
     run.lo, run.hi = lo, hi
 
 
