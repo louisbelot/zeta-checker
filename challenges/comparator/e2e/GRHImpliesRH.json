@@ -1,0 +1,7 @@
+{
+  "challenge_module": "E2E.GRHImpliesRH",
+  "solution_module": "Solution",
+  "theorem_names": ["rh_of_grh"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+  "enable_nanoda": false
+}
