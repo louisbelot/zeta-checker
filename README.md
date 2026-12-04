@@ -75,6 +75,7 @@ zeta-checker bounds                     Schoenfeld's and Büthe's prime bounds a
 zeta-checker sharp                      36 published prime bounds: where each one really starts to hold
 zeta-checker turing                     every zero to a height, counted and certified (Turing 1953)
 zeta-checker explicit                   von Mangoldt's explicit formulas for ψ and ψ1 from the zeros
+zeta-checker bias                       Chebyshev's bias, Riemann's formula for π, the Skewes crossing
 zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
 ```
 
@@ -1057,6 +1058,83 @@ Dropping the first zero, 14.1347..., breaks it by a factor of 37, which is what 
 checks.
 
 ![psi0 from the zeros, and the psi1 residual against its tail bound](docs/explicit.png)
+
+## Chebyshev's bias and Skewes
+
+li(x) overcounts the primes at every x anyone has computed, yet π(x) > li(x) does happen:
+Saouter and Demichel (2010) proved it around `x = e^727.951335792`, refining the region
+Bays and Hudson (2000) found with a million zeros. Both facts come from one sum over the
+zeros. Under RH, with `E(x) = (π(x) - li(x)) log x / √x`,
+
+```
+E(x) = -1 - Σ_ρ x^(iγ)/ρ + O(1/log x)
+```
+
+The `-1` comes from the prime squares (`½ li(√x)`), and the oscillating sum has to beat
+it. `zeta-checker bias` takes the 10,142 zeros below `T = 10^4` from `turing`, tightens
+every bracket to `5e-10` with mpmath sign checks at both ends (about 3 minutes on 16
+processes), and checks three things.
+
+**Riemann's formula for π.** `π(x) = Σ_n μ(n)/n J(x^(1/n))` with
+`J(u) = li(u) - Σ_ρ li(u^ρ) - log 2 + ∫_u^∞ dt/(t(t²-1) log t)`, where `li(u^ρ)` is
+`Ei(ρ log u)`. Exact counts come from Lucy's method (`sharp.prime_count`, 3.8 s at 10^10).
+
+```
+pi(x) against li(x), E(x) = (pi - li) log x / sqrt x, and Riemann's formula
+x     pi(x)        li - pi  E(x)     -1 - sum  R, K=100  R, K=1000  R, K=10142
+1e2   25           5.2      -2.4072  -1.4481   +0.209    +0.026     +0.007
+1e4   1,229        17.2     -1.5834  -0.8031   +0.706    +0.540     +0.025
+1e6   78,498       129.6    -1.7903  -1.3754   +3.981    +2.633     -0.504
+1e8   5,761,455    754.4    -1.3897  -1.2138   -46.938   -21.044    +7.912
+1e10  455,052,511  3103.6   -0.7146  -0.5615   +81.037   +74.985    +9.354
+```
+
+The `R` columns are Riemann's formula minus π(x). With all 10,142 zeros it is within 9.4
+of π(10^10), where li is off by 3,104. `-1 - sum` is the leading term with 1,000 zeros;
+it misses E(x) by 0.15 to 1.0 on this range, which is the size of the `O(1/log x)` terms.
+On 60 points from 100 to 10^10 the largest E(x) is -0.6735, at 1.124e9.
+
+**The Rubinstein-Sarnak density.** Under RH and linear independence of the γ, `E(e^y)`
+has a limiting distribution, that of `-1 + Σ_γ (2/|ρ|) cos θ_γ` with independent uniform
+angles. Its characteristic function is `e^(-it) Π J0(2t/|ρ|)`, and Gil-Pelaez inversion
+gives the logarithmic density of `{π(x) > li(x)}`. The zeros above T enter as a Gaussian
+whose variance is known exactly, because the total is `Σ_ρ 1/|ρ|² = 2 + γ - log 4π`.
+
+```
+  K =    100: delta = 2.6360e-07, Gaussian tail variance 6.222e-03
+  K =  1,000: delta = 2.6300e-07, Gaussian tail variance 1.439e-03
+  K = 10,142: delta = 2.6300e-07, Gaussian tail variance 2.665e-04
+  variance: sum over 10142 zeros 0.04592489 + tail 2.665e-04 = 0.04619140
+            against 2 + gamma - log 4 pi = 0.04619142
+```
+
+Rubinstein and Sarnak (1994) give 0.00000026. The tail estimate
+`(log(T/2π) + 1)/(πT)` from the Riemann-von Mangoldt density closes the variance gap to
+2e-8, a check that no zero below T is missing.
+
+**Near the crossing.** The truncated sum `-1 - Σ_{|γ|≤T} x^(iγ)/ρ`, maximized in a window
+of ±0.05 around log x = 727.951335792, with an allowance for the bracket widths of
+`Σ w (y/|ρ| + 1/|ρ|²)`:
+
+```
+  K =    100: max -0.17098 at 727.953081, allowance 6.9e-08
+  K =    300: max -0.10938 at 727.953279, allowance 2.6e-07
+  K =  1,000: max -0.02007 at 727.951099, allowance 5.4e-07
+  K =  3,000: max -0.03430 at 727.951795, allowance 8.5e-07
+  K = 10,142: max +0.00439 at 727.952074, allowance 1.3e-06
+  Lehman weights exp(-gamma^2 / 2 alpha), alpha = 6.25e+06: -0.04581 at 727.951335792,
+            max -0.03615 at 727.952002
+```
+
+With 3,000 zeros the sum stays below zero; with all 10,142 it goes positive by far more
+than the allowance. That is evidence, not a proof: the truncation error of the raw sum is
+not bounded here. Lehman's (1966) Gaussian weights are what make the error provable, and
+with α = (T/4)² they damp exactly the high zeros that push the sum up, so the smoothed
+sum stays negative. The rigorous versions use millions of zeros. With 1,000 zeros the
+largest value of the sum for log x in [5, 1000] is -0.02006 at 853.853, the region te
+Riele found in 1987 (6.658e370).
+
+![E(x) against Riemann's formula, and the zero sum near the crossing](docs/bias.png)
 
 ## Tests
 
