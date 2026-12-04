@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.integrate import quad
-from scipy.special import expi
+from scipy.special import expi, j0
+
+from zeta_checker.criteria import LANDREAU_RICHARD
 
 LOG2 = math.log(2)
 BAYS_HUDSON = 727.951335792
@@ -70,3 +73,35 @@ def riemann_pi(x, gammas) -> np.ndarray:
     top = int(math.log2(x.max()))
     mu = mobius(max(top, 1))
     return sum(mu[n] / n * J(x ** (1 / n), gammas) for n in range(1, top + 1) if mu[n])
+
+
+def variance_tail(T: float) -> float:
+    return (math.log(T / (2 * math.pi)) + 1) / (math.pi * T)
+
+
+@dataclass(frozen=True)
+class Law:
+    r: np.ndarray
+    tail: float
+
+    @classmethod
+    def of(cls, gammas) -> Law:
+        r = 2 / np.abs(0.5 + 1j * np.asarray(gammas, dtype=float))
+        return cls(r, LANDREAU_RICHARD - float(np.sum(r * r)) / 2)
+
+    @property
+    def variance(self) -> float:
+        return float(np.sum(self.r**2)) / 2 + self.tail
+
+    def cf(self, t: np.ndarray) -> np.ndarray:
+        out = np.exp(-0.5 * self.tail * t * t)
+        for i in range(0, len(self.r), 256):
+            out = out * np.prod(j0(np.outer(t, self.r[i : i + 256])), axis=1)
+        return out
+
+    def above(self, mean: float = -1.0, top: float = 80.0, n: int = 40_000) -> float:
+        t = np.linspace(0.0, top, n + 1)[1:]
+        h = top / n
+        f = np.sin(-mean * t) / t * self.cf(t)
+        integral = h * (-mean / 2 + f[:-1].sum() + f[-1] / 2)
+        return 0.5 - integral / math.pi
