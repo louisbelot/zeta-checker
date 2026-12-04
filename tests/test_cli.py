@@ -3,6 +3,8 @@ import json
 import shutil
 import tarfile
 
+import pytest
+
 from zeta_checker.cli import main
 
 
@@ -118,14 +120,36 @@ def test_manuscript_command(tmp_path, capsys):
     )
     (tmp_path / "paper.outline.txt").write_text("Chapter 2  ..  1\n", encoding="utf-8")
     out = tmp_path / "paper.json"
-    assert main(["manuscript", str(text), "--index", "--json", str(out)]) == 0
+    argv = ["manuscript", str(text), "--index", "--json", str(out), "--main", "2.1.1.2"]
+    assert main(argv) == 0
     printed = capsys.readouterr().out
+    assert "cone of Theorem 2.1.1.2: 2 of 2 results, longest chain 1" in printed
+    assert "cycles among results: 0" in printed
     assert "numbered results: 2" in printed and "  p1  Theorem 2.1.1.2" in printed
     assert "Lemma 2.1.1.7  x1" in printed
     assert "p2:1 [editorial] As in Theorem ??." in printed
     body = json.loads(out.read_text(encoding="utf-8"))
     assert body["edges"] == [["2.1.1.2", "2.1.1.1", 1]]
     assert body["chapters"] == [["Chapter 2", 1, 2]]
+    assert body["graph"]["depth"] == 1 and body["graph"]["cone"] == ["2.1.1.1", "2.1.1.2"]
+
+
+def test_tex_command(fixtures, tmp_path, capsys):
+    out = tmp_path / "tex.json"
+    paper = fixtures / "tex" / "paper" / "main.tex"
+    assert main(["tex", str(paper), "--main", "thm:main", "--json", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "theorem-like environments: 10" in printed
+    assert "inputs not read: ../outside" in printed
+    assert "main.tex:33          Lemma 2.3  yes    lem:weil" in printed
+    assert "cited but not in the bibliography: nobody" in printed
+    assert "  Lemma 2.1 -> Lemma 2.2" in printed
+    assert "cone of Theorem 1.1: 4 of 10 results, longest chain 1" in printed
+    body = json.loads(out.read_text(encoding="utf-8"))
+    assert body["graph"]["cycles"] == [["lem:a", "lem:b"]]
+    assert body["items"][2]["node"] == "sections/defs.tex:4"
+    with pytest.raises(SystemExit, match="lem:nope"):
+        main(["tex", str(paper), "--main", "lem:nope"])
 
 
 def test_criteria_command(capsys):
