@@ -309,3 +309,50 @@ def nicolas(scan, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def bias(x, exact, dense, curves, y, sums, path: Path) -> None:
+    from zeta_checker.bias import BAYS_HUDSON
+
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.8), dpi=150)
+    for m, e in curves.items():
+        a1.plot(dense, e, color="#1f5fa8", lw=0.7, label=f"Riemann's formula, {m:,} zeros")
+    a1.plot(x, exact, "o", ms=3.5, color="0.1", label="exact (Lucy's prime count)")
+    a1.axhline(-1, color="0.45", lw=0.9, ls="--", label="mean $-1$ under RH")
+    a1.axhline(0, color="#c0392b", lw=0.9)
+    a1.set_xscale("log")
+    a1.set_xlim(dense[0], dense[-1])
+    a1.set_ylim(-3.2, 0.3)
+    a1.set_xlabel("$x$")
+    a1.set_ylabel(r"$(\pi(x) - \mathrm{li}(x)) \log x / \sqrt{x}$")
+    a1.set_title(r"Chebyshev's bias: $\pi(x) < \mathrm{li}(x)$ up to $10^{10}$")
+    a1.legend(loc="lower right", frameon=False, fontsize=8)
+    a1.grid(alpha=0.3, which="major")
+    colors = ["#e3a33b", "#7f8c8d", "#1f5fa8"]
+    for (m, s), c in zip(sums.items(), colors, strict=False):
+        a2.plot(y, s, color=c, lw=0.8, label=f"{m:,} zeros")
+    a2.axhline(0, color="#c0392b", lw=0.9)
+    a2.axvline(BAYS_HUDSON, color="0.45", lw=0.8, ls="--")
+    a2.set_xlim(y[0], y[-1])
+    a2.ticklabel_format(axis="x", useOffset=False)
+    a2.set_xlabel(r"$\log x$")
+    a2.set_ylabel(r"$-1 - \sum_{|\gamma| \leq T} x^{i\gamma}/\rho$")
+    a2.legend(loc="lower center", frameon=False, fontsize=8)
+    a2.grid(alpha=0.3)
+    top = list(sums.values())[-1]
+    c = y[np.argmax(top)]
+    a2.set_title(f"Near Saouter-Demichel's log x = 727.951336 (dashed); inset: {c:.6f} ± 8e-4")
+    zoom = a2.inset_axes([0.06, 0.6, 0.26, 0.34])
+    sel = np.abs(y - c) < 8e-4
+    for s, col in zip(sums.values(), colors, strict=False):
+        zoom.plot(y[sel] - c, s[sel], color=col, lw=0.9)
+    zoom.axhline(0, color="#c0392b", lw=0.9)
+    zoom.set_xlim(-8e-4, 8e-4)
+    zoom.set_xticks([-8e-4, -4e-4, 0, 4e-4, 8e-4], ["-8e-4", "-4e-4", "0", "4e-4", "8e-4"])
+    zoom.set_ylim(-0.08, 0.02)
+    zoom.tick_params(labelsize=6)
+    zoom.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)

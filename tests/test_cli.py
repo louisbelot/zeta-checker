@@ -230,3 +230,17 @@ def test_nicolas_command(capsys):
     text = capsys.readouterr().out
     assert "at all 9,592 primorials" in text and "holds True" in text
     assert "largest 4.062836 at p = 317" in text
+
+
+def test_bias_command(tmp_path, capsys):
+    png, out = tmp_path / "bias.png", tmp_path / "bias.json"
+    args = ["bias", "--height", "1000", "--xmax", "1e5", "--points", "8", "--scan", "50"]
+    args += ["--span", "0.005", "--width", "1e-4", "--workers", "1"]
+    assert main([*args, "--chart", str(png), "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "649 zeros up to height 1000" in text
+    assert "2 + gamma - log 4 pi" in text
+    body = json.loads(out.read_text())
+    assert 2.5e-7 < body["density"]["649"] < 2.7e-7
+    assert body["decades"][-1]["pi"] == 9592
+    assert png.exists()
