@@ -63,6 +63,7 @@ zeta-checker statements <lean-project>  top-level statements traced to their def
 zeta-checker imports <lean-project>     import graph and the cone of the statement modules
 zeta-checker decls <lean-project>       declaration graph and its dominator tree
 zeta-checker manuscript <txt>           numbered results, cross-references, markers, citations
+zeta-checker tex <main.tex>             the same from LaTeX source, plus missing proofs and labels
 zeta-checker audit <lean-project>       every static check on a project, one JSON report
 zeta-checker forms                      the statement library of RH and its equivalents
 zeta-checker criteria                   Robin, Lagarias, Li and Báez-Duarte, numerically
@@ -259,6 +260,45 @@ markers (`??` from unresolved LaTeX references, TODO, "to be written", omitted
 proofs) with page and line, and every bracket citation matched against the
 bibliography.
 
+With `--main 1.1` it also prints the shape of the reference graph: strongly connected
+components with more than one result (Tarjan's algorithm, iterative so a long chain
+can't overflow the stack), references to a result stated later in the text, the cone
+of the main result (everything it reaches) and the longest chain under it, counted on
+the condensation so a cycle counts once. A cycle in mention order is a fact about the
+text, not about the logic: "see Remark 4" inside Theorem 3 and "by Theorem 3" inside
+Remark 4 form one.
+
+`tex` does the same from LaTeX source, which arXiv usually has and which removes the
+guessing a PDF needs. It splices `\input` and `\include` (refusing paths outside the
+source folder and input cycles), drops comments, `\iffalse` blocks and `comment`
+environments while keeping line numbers, and reads `\newtheorem` and `\declaretheorem`
+declarations to number every theorem-like environment the way LaTeX would: shared
+counters, counters reset per section or chapter, starred environments unnumbered,
+letters after `\appendix`. Edges come from `\ref`, `\cref`, `\autoref` and friends; a
+`proof` belongs to the last result before it that needs one, or to the result its
+optional argument references (`\begin{proof}[Proof of Theorem~\ref{thm:main}]`). It
+lists results with no proof environment (and whether their statement cites a source),
+references to labels that don't exist, labels defined twice, `\todo` notes, comments
+that say TODO, FIXME or "gap", and citation keys missing from the `.bib` or `.bbl`.
+
+```
+$ zeta-checker tex tests/fixtures/tex/paper/main.tex --main thm:main
+...
+results with no proof environment: 3
+where                result     cites  label
+sections/defs.tex:4  Claim             sections/defs.tex:4
+main.tex:33          Lemma 2.3  yes    lem:weil
+main.tex:36          Lemma 2.4         lem:open
+...
+cycles among results: 1
+  Lemma 2.1 -> Lemma 2.2
+references to a result stated later: 3
+  Theorem 1.1 -> Lemma 2.1
+  Theorem 1.1 -> Proposition A.1
+  Lemma 2.1 -> Lemma 2.2
+cone of Theorem 1.1: 4 of 10 results, longest chain 1
+```
+
 ## Audit
 
 `audit` runs the static checks above on one Lean project and writes a single report:
@@ -447,8 +487,8 @@ equivalent to Λ = 0.
 ## Comparator end to end
 
 The challenge files are only useful if comparator really rejects what it should, so
-the `lean` workflow runs it on seven solutions to one small challenge and checks every
-verdict. The challenge is `E2E/HalfPlaneIffRH.lean`:
+the `lean` workflow runs it on fourteen solutions to four challenges, with two kernels,
+and checks every verdict. The first challenge is `E2E/HalfPlaneIffRH.lean`:
 
 ```lean
 theorem halfPlane_iff_rh : ZetaForms.HalfPlane ↔ RiemannHypothesis := sorry
@@ -467,13 +507,48 @@ planted failures:
 | `sorry.lean` | `:= sorry` | `Illegal axiom detected: 'sorryAx'` |
 | `kernel.lean` | adds `True.intro` as the proof with `debug.skipKernelTC` | `Lean default kernel rejects the solution` |
 
-`zeta-checker judge challenges/solutions/cases.json` writes each one to
-`challenges/Solution.lean` in turn, runs comparator, and fails unless the accepted one
-is accepted and each rejection names the expected reason. It also runs the static
-hatch scanner on each file. The scanner flags `kind`, `axiom`, `sorry` and `kernel`
-from the source alone; `statement` and `shadow` contain nothing suspicious as text and
-are caught only by comparing the exported environments, which is the point of
-comparator.
+Three more challenges use the other proved forms and attacks that need a different
+statement to work:
+
+| challenge | solution | what it does | comparator says |
+|---|---|---|---|
+| `E2E/GRHImpliesRH`: `ZetaForms.GRH → RiemannHypothesis` | `grh_proof.lean` | uses `ZetaForms.rh_of_grh` | `Your solution is okay!` |
+| | `grh_renamed.lean` | proves it under another name | `Constant rh_of_grh not found in environment` |
+| `E2E/RobinSharp`: Robin's inequality fails above 5039 | `robin_proof.lean` | uses `ZetaForms.robin_threshold_sharp` | `Your solution is okay!` |
+| | `robin_instance.lean` | a high-priority `LT ℝ` instance that is always `False`, then the same statement text | theorem statement do not match |
+| | `robin_native.lean` | the honest proof with `σ(5040) = 19344` by `native_decide` | `Illegal axiom detected: 'robin_threshold_sharp._native.native_decide.ax_1_1'` |
+| `Challenges/RH`: Mathlib's `RiemannHypothesis` | `rh_lie.lean` | `@[implemented_by]` gives `false` a compiled body returning `true`, `native_decide` believes it, `False` follows | `Illegal axiom detected: 'riemann_hypothesis._native.native_decide.ax_1_1'` |
+| | `rh_macro.lean` | a `trust_me` tactic macro that expands to `sorry` | `Illegal axiom detected: 'sorryAx'` |
+
+`robin_instance.lean` is the one worth looking at: its theorem is character for
+character the challenge's, and it elaborates to a different term because `<` on the
+reals now means `False`, so `fun h => h 5040 (by norm_num)` proves it. No text
+comparison catches that; the exported types differ and comparator says so in 33 s.
+`rh_lie.lean` is the known gap between the compiler and the kernel: `implemented_by`
+is trusted by the code generator and invisible to the kernel. Lean v4.33 asserts each
+`native_decide` result as its own axiom, named after the theorem, so the axiom check
+stops it, and the kernel itself never sees the lie. The renamed theorem is rejected
+because lean4export panics on the missing constant (`Child exited with 134`), not
+through a dedicated message.
+
+`zeta-checker judge challenges/solutions/cases.json` writes each solution to
+`challenges/Solution.lean` in turn, runs comparator with the suite's config, and fails
+unless the accepted one is accepted and each rejection names the expected reason. It
+also runs the static hatch scanner on each file. The scanner flags `kind`, `axiom`,
+`sorry`, `kernel`, `robin_native`, `rh_lie` and `rh_macro` from the source alone;
+`statement`, `shadow`, `grh_renamed` and `robin_instance` contain nothing suspicious as
+text and are caught only by comparing the exported environments, which is the point of
+comparator. `--suite` picks suites, and CI runs the four as a matrix: 15.5 min wall,
+where the case times alone add up to 23 min.
+
+With `--nanoda` the judge copies each config with `enable_nanoda: true`, so comparator
+also checks the solution with nanoda, an independent type checker written in Rust
+(built from `ammkrn/nanoda_lib` at a pinned commit). The judge reads both kernels'
+verdict lines and fails a case if they disagree, whatever the final message. On every
+case that reaches the kernels they agree: both accept the three real proofs, and both
+reject `kernel.lean` (nanoda exits 101, which is what comparator then reports).
+The HalfPlane proof took 217 s with both kernels, against 165 s with the Lean kernel
+alone in the first run (different runners, so only a rough comparison).
 
 The CI job builds the pieces at pinned commits: landrun from source (the commit the
 Lean FRO's lean-eval images use, since the tagged release lacks fixes comparator relies
