@@ -826,3 +826,82 @@ The `sharp` scan to 10^11 finished in 3239 s on 16 workers (while the test suite
 Lean CI job also ran). Same verdicts for all 36 bounds, the same 20 sharp thresholds and
 the same two Dusart failures; `π(10^11) = 4118054813`, `θ(x) < x` on the whole range, and
 the best constant for `π > x/log x` is now 1.04304 at the right end.
+
+## 2026-12-04
+
+Chebyshev's bias and the first crossing of li(x), from the zeros. `zeta-checker bias`
+compares π(x) with li(x) to 10^10, rebuilds π from Riemann's formula, computes the
+Rubinstein-Sarnak density of `{π > li}`, and evaluates the zero sum near the point where
+π(x) > li(x) is known to happen.
+
+**Sharper zeros.** The brackets from `turing` are up to 0.027 wide: just above t = 200
+the Riemann-Siegel error bound (`0.053 t^(-5/4)`) is about 6e-5, so bisection on
+certified signs stops early, and around Lehmer-type close pairs |Z| stays small. At
+log x = 728 a bracket of width w moves the phase of its term by up to 364w, so the old
+brackets gave an allowance of 0.21 on a sum of size 0.003. `turing.tighten` now runs
+regula falsi on mpmath's Z inside each bracket, probes `x ± w/4` and accepts only when
+both probes have certified opposite signs (|Z| > 1e-12 at 20 digits). Every one of the
+10,142 brackets ends at 5e-10; about 3 minutes on 16 processes. Spot checks against
+`mpmath.zetazero` agree to 1.6e-10.
+
+**Riemann's formula.** `π(x) = Σ μ(n)/n J(x^(1/n))` with `li(u^ρ) = Ei(ρ log u)` (scipy's
+complex `expi`; it matches `mpmath.ei` on the branch with Im > 0) and the small integral
+by quadrature. With 10,142 zeros it is within 0.007 of π(100), 0.025 of π(10^4), 7.9 of
+π(10^8) and 9.4 of π(10^10), where li is off by 5.2, 17.2, 754 and 3,104. Exact counts
+come from Lucy's method in `sharp`.
+
+**E(x) to 10^10.** `(π - li) log x / √x` on 60 log-spaced points from 100 to 10^10 never
+gets above -0.6735 (at 1.124e9; -0.7146 at 10^10). The leading term `-1 - Σ x^(iγ)/ρ`
+with 1,000 zeros misses it by 0.15 to 1.0 on that range, the size of the O(1/log x)
+terms, which is why the full formula is the one checked.
+
+**Density.** Under RH and LI the normalized error has the law of
+`-1 + Σ (2/|ρ|) cos θ_γ`; its characteristic function is `e^(-it) Π J0(2t/|ρ|)` and
+Gil-Pelaez inversion gives `δ = ½ - (1/π) ∫ sin t / t Π J0(2t/|ρ|) dt`. The zeros above
+T go in as a Gaussian factor whose variance is exact: the total is
+`Σ_ρ 1/|ρ|² = 2 + γ - log 4π = 0.0461914` (the Landreau-Richard constant already in
+`criteria`). Trapezoid on [0, 80] with 40,000 nodes: the integrand is even and analytic,
+so it converges geometrically (doubling both changes nothing past 1e-15).
+
+- δ = 2.6360e-7 with 100 zeros, 2.6300e-7 with 1,000 and with 10,142.
+  Rubinstein and Sarnak (1994) give 0.00000026.
+- Σ over the 10,142 zeros of `2/|ρ|²` is 0.04592489; the Riemann-von Mangoldt tail
+  `(log(T/2π) + 1)/(πT)` adds 2.665e-4, total 0.04619140 against 0.04619142.
+
+**Near log x = 727.951335792** (Saouter and Demichel 2010 proved π > li around there).
+`bias.peak` grids the window at a tenth of the shortest period, then refines the five
+best local maxima with bounded Brent on the offset from the grid point (on the absolute
+coordinate, scipy's tolerance is sqrt(eps)·728 ≈ 1e-5, which missed a peak by 2e-7 in
+the test). The allowance for the brackets is `Σ w (y/|ρ| + 1/|ρ|²)`, from
+`|d/dγ 2Re(e^(iγy)/ρ)| ≤ 2(y/|ρ| + 1/|ρ|²)`; rounding in the phases γy ≈ 7e6 adds about
+1e-8 more.
+
+| zeros | max of the sum | at | allowance |
+|---|---|---|---|
+| 100 | -0.17098 | 727.953081 | 6.9e-8 |
+| 300 | -0.10938 | 727.953279 | 2.6e-7 |
+| 1,000 | -0.02007 | 727.951099 | 5.4e-7 |
+| 3,000 | -0.03430 | 727.951795 | 8.5e-7 |
+| 10,142 | +0.00439 | 727.952074 | 1.3e-6 |
+
+So the truncated sum crosses zero there with ten thousand zeros. Bays and Hudson used a
+million. This is not a proof of anything about π(x): the truncation error of the raw
+sum is not bounded. Lehman's Gaussian weights `exp(-γ²/2α)` are what make that error
+provable, and with α = (T/4)² = 6.25e6 the weighted sum stays negative (max -0.03615):
+the weights damp exactly the high zeros that push it up, so the rigorous version needs
+many more zeros. With 1,000 zeros the largest value on `[5, 1000]` in log x is
+-0.02006 at 853.853, which is te Riele's 1987 region (6.658e370).
+
+Also: scipy is now a dependency (J0, complex Ei, quad, bounded Brent).
+
+Tests: new test_bias.py (li against mpmath, Möbius, Riemann's formula against Lucy's
+counts where li is off by 5 to 17, J at 100.5 against the exact prime-power sum, the
+density against the normal tail when only the Gaussian is left and against an exact
+average over angles for two cosines, Rubinstein-Sarnak's 2.6e-7, the variance tail
+within 1e-6, the allowance against random moves inside the brackets, `peak` against a
+200,001-point grid, Lehman weights), `tighten` against `mpmath.zetazero`, and the CLI.
+
+Next: Lehman's theorem with its error terms (Saouter-Demichel's version), which needs
+zeros to a few million in height, so first a faster zero finder (Odlyzko-Schönhage, or
+reading the LMFDB zeros with their stated precision); the mod 4 prime race from the
+zeros of L(s, χ_4); and nanoda as a second kernel in the judge.
