@@ -1094,19 +1094,22 @@ def cmd_bias(args) -> int:
 
 
 def cmd_judge(args) -> int:
-    out = judge.run(args.cases, args.root, shlex.split(args.comparator))
+    out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
         (
+            o.case.suite,
             o.case.solution,
             o.case.expect if o.case.expect == judge.ACCEPT else "reject",
             "accept" if o.accepted else "reject",
             "yes" if o.matched else "NO",
+            " ".join(f"{k}:{'ok' if v else 'no'}" for k, v in o.kernels.items()) or "-",
             f"{o.seconds:.0f}",
             ",".join(o.hatches) or "-",
         )
         for o in out
     ]
-    print(table(rows, ["solution", "expected", "comparator", "as expected", "s", "static scan"]))
+    head = ["suite", "solution", "expected", "comparator", "as expected", "kernels", "s"]
+    print(table(rows, [*head, "static scan"]))
     for o in out:
         print(f"{o.case.solution}: {o.reason}")
     dump(args.json, [asdict(o) for o in out])
@@ -1327,6 +1330,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--root", type=Path, default=Path("challenges"))
     s.add_argument("--json", type=Path)
     s.add_argument("--comparator", default="lake env comparator", help="command, config appended")
+    s.add_argument("--suite", action="append", help="run only these suites")
+    s.add_argument("--nanoda", action="store_true", help="also check with the nanoda kernel")
     s.set_defaults(run=cmd_judge)
 
     args = p.parse_args(argv)
