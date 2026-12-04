@@ -36,6 +36,10 @@ jobs:
   comparator:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [halfplane, grh, robin, rh]
     defaults:
       run:
         shell: bash
@@ -43,6 +47,7 @@ jobs:
       LANDRUN_REV: 5ed4a3db3a4ad930d577215c6b9abaa19df7f99f
       LEAN4EXPORT_REV: 15f6055e299ad5b89345e533cc2192f4cc00f659
       COMPARATOR_REV: 3927ad383f208ae977c340a91c48ac9b497d2097
+      NANODA_REV: 7aa17cf6d5aca6a298db935f5a317076db2d1e25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -79,6 +84,13 @@ jobs:
           git -C comparator checkout -q FETCH_HEAD
           (cd comparator && lake build comparator)
           cp comparator/.lake/build/bin/comparator "$HOME/bin/"
+      - name: nanoda
+        run: |
+          git init -q nanoda
+          git -C nanoda fetch -q --depth 1 https://github.com/ammkrn/nanoda_lib "$NANODA_REV"
+          git -C nanoda checkout -q FETCH_HEAD
+          (cd nanoda && cargo build --release --locked -q)
+          cp nanoda/target/release/nanoda_bin "$HOME/bin/"
       - name: mathlib cache
         working-directory: challenges
         run: lake exe cache get
@@ -94,11 +106,12 @@ jobs:
       - name: judge
         run: |
           zeta-checker judge challenges/solutions/cases.json --root challenges --json judge.json \
+            --suite ${{ matrix.suite }} --nanoda \
             --comparator "systemd-run --user --wait --pipe --collect --quiet \
             --property=RestrictAddressFamilies=~AF_UNIX -E PATH=$PATH -E HOME=$HOME \
             --working-directory=$PWD/challenges -- lake env comparator"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: judge
+          name: judge-${{ matrix.suite }}
           path: judge.json
