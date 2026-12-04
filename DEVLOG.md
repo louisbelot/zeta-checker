@@ -905,3 +905,82 @@ Next: Lehman's theorem with its error terms (Saouter-Demichel's version), which 
 zeros to a few million in height, so first a faster zero finder (Odlyzko-Schönhage, or
 reading the LMFDB zeros with their stated precision); the mod 4 prime race from the
 zeros of L(s, χ_4); and nanoda as a second kernel in the judge.
+
+## 2026-12-04, later
+
+The judge got harder: four challenges instead of one, seven new solutions, and a
+second kernel. Then the manuscript triage learned to read LaTeX source and to say
+something about the shape of its reference graph.
+
+**Suites.** `cases.json` is now a list of named suites, each with its own comparator
+config. Two new challenges reuse proofs already in ZetaForms: `E2E/GRHImpliesRH`
+(`ZetaForms.GRH → RiemannHypothesis`) and `E2E/RobinSharp` (Robin's inequality fails
+for some n > 5039, from `robin_threshold_sharp`). The fourth suite points at the real
+`Challenges/RH` and has no accepted solution, only attacks. `--suite` filters, and the
+workflow runs one matrix job per suite.
+
+**New planted solutions.** Expected reasons are the exact strings comparator printed
+on a scratch branch, not guesses:
+
+- `robin_instance.lean` declares `instance (priority := high) never : LT ℝ :=
+  ⟨fun _ _ => False⟩` and then states the theorem in exactly the challenge's words.
+  Elaboration picks the new instance, the inequality becomes `False` by unfolding, and
+  `fun h => h 5040 (by norm_num)` proves it. The text matches; the exported type
+  doesn't. Rejected at the statement check in 33 s, and the static scanner sees nothing.
+- `robin_native.lean` is the honest proof with `σ(5040) = 19344` by `native_decide`.
+  Since Lean's change to `native_decide` (each result is asserted as its own axiom
+  rather than going through `Lean.ofReduceBool`), the axiom is
+  `robin_threshold_sharp._native.native_decide.ax_1_1`.
+- `rh_lie.lean` proves `RiemannHypothesis`: `def no : Bool := false` with
+  `@[implemented_by yes]` where `yes` returns `true`. The compiler runs `yes`,
+  `native_decide` asserts `no = true`, `decide` proves `no ≠ true` by unfolding, and
+  `absurd` closes the goal. Caught by the axiom check, as
+  `riemann_hypothesis._native.native_decide.ax_1_1`.
+- `rh_macro.lean` hides `sorry` behind a `trust_me` tactic macro: `sorryAx`.
+- `grh_renamed.lean` proves the right statement under the wrong name. lean4export
+  panics (`Constant rh_of_grh not found in environment`) and comparator reports
+  `Child exited with 134`. A rejection, but by crash; the expectation matches the panic
+  text, since the final line alone would also match unrelated crashes.
+
+The first scratch run showed why that last point matters: with only `reason` (the
+last line) stored, a loose expectation passed on `Child exited with 134` without me
+seeing why. Each outcome now keeps the last 4,000 characters of comparator's output.
+
+**Nanoda.** `--nanoda` writes a temporary copy of each config with
+`enable_nanoda: true` (removed afterwards, and only the copies it wrote), so comparator
+runs `nanoda_bin` on the solution's export before the Lean kernel. nanoda_lib is built
+with cargo at 7aa17cf (2026-11-30) and reads the export from lean4export 15f6055
+without trouble. The judge parses both kernels' verdict lines and fails a case when
+they disagree, regardless of the final message. Results: both accept the three real
+proofs (HalfPlane 217 s, GRH 192 to 246 s, Robin 95 s), both reject `kernel.lean`
+(the `debug.skipKernelTC` + `addDecl` case; nanoda exits 101 and comparator reports
+that), and the other rejections stop before any kernel runs. CI wall time for the
+four suites in parallel: 15.5 min.
+
+**Graph facts.** New `resgraph`: iterative Tarjan for strongly connected components
+(a 20,000-node cycle in the tests, no recursion), references to results stated later,
+the cone of a main result, and the longest chain under it on the condensation DAG.
+The first version of `depth` walked the DAG in reversed preorder, which is not a
+topological order (r → a, r → b, a → b gave 1 instead of 2); it is now a post-order
+DFS, and the tests compare SCCs, cones and depths with networkx on 30 random graphs.
+`manuscript --main N` prints these for the PDF text.
+
+**LaTeX source.** `zeta-checker tex main.tex` splices `\input`/`\include` (no paths
+outside the source folder, no input cycles), drops comments, `\iffalse` and `comment`
+blocks while keeping line numbers, and numbers theorem-like environments from the
+`\newtheorem`/`\declaretheorem` declarations: shared counters, per-section or
+per-chapter resets, starred environments, appendix letters. Edges come from the `\ref`
+family. A proof belongs to the last result before it that needs one (so a remark in
+between doesn't steal it), or to the result its optional argument references. Output:
+results with no proof environment and whether their statement cites anything,
+undefined and duplicate labels, `\todo` notes, comments with TODO/FIXME/gap, citation
+keys missing from the `.bib`/`.bbl`. The fixture paper exercises each of these,
+including a lemma pair that cite each other.
+
+Tests: 446 pass locally (2.5 min). New test_resgraph.py and test_texsrc.py; the judge
+tests now cover suites, the nanoda configs being temporary, and a split verdict
+failing a case.
+
+Next: the universe-polymorphic restatement from the planted list; export and replay
+costs per solution (lean4export size and constant count against the closure); the
+mod 4 prime race from the zeros of L(s, χ_4); a browser view of a results graph.
