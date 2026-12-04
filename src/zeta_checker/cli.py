@@ -17,6 +17,7 @@ import numpy as np
 from zeta_checker import (
     archive,
     audit,
+    bias,
     bounds,
     colossal,
     criteria,
@@ -919,6 +920,116 @@ def cmd_explicit(args) -> int:
     return 0 if chk.holds(1.0) else 1
 
 
+def cmd_bias(args) -> int:
+    run, certs = turing.count_zeros(args.height)
+    top = certs[0]
+    if not top.certified:
+        print(f"could not certify N({args.height:g})")
+        return 1
+    k = top.count
+    t0 = time.perf_counter()
+    turing.tighten(run, np.arange(k), args.width, args.workers)
+    g, w = run.ordinates[:k], (run.hi - run.lo)[:k]
+    print(
+        f"{k} zeros up to height {top.t0:g}, brackets tightened to {w.max():.1e}"
+        f" ({time.perf_counter() - t0:.0f} s)"
+    )
+    ks = [m for m in (100, 1000) if m < k] + [k]
+    lead_k = min(1000, k)
+
+    xs = 10.0 ** np.arange(2, int(math.log10(args.xmax)) + 1) + 0.5
+    pis = [sharp.prime_count(int(x)) for x in xs]
+    rows, table_rows = [], []
+    for x, p in zip(xs, pis, strict=True):
+        e = float(bias.normalized(x, p))
+        lead = float(bias.zero_sum(math.log(x), g[:lead_k])[0])
+        rf = {m: float(bias.riemann_pi(x, g[:m])[0]) - p for m in ks}
+        rows.append(
+            {"x": x, "pi": p, "E": e, "lead": lead, "riemann": {str(m): v for m, v in rf.items()}}
+        )
+        table_rows.append(
+            (
+                f"1e{round(math.log10(x))}",
+                f"{p:,}",
+                f"{float(bias.li(x)) - p:.1f}",
+                f"{e:+.4f}",
+                f"{lead:+.4f}",
+                *(f"{rf[m]:+.3f}" for m in ks),
+            )
+        )
+    print("\npi(x) against li(x), E(x) = (pi - li) log x / sqrt x, and Riemann's formula")
+    head = ["x", "pi(x)", "li - pi", "E(x)", "-1 - sum", *(f"R, K={m}" for m in ks)]
+    print(table(table_rows, head))
+
+    grid = np.geomspace(100, args.xmax, args.points)
+    exact = np.array([float(bias.normalized(x, sharp.prime_count(int(x)))) for x in grid])
+    i = int(np.argmax(exact))
+    print(
+        f"largest E(x) at {args.points} points to {args.xmax:g}: {exact[i]:+.4f} at {grid[i]:.4g}"
+    )
+
+    print("\nlogarithmic density of {x : pi(x) > li(x)}, Rubinstein-Sarnak under RH and LI")
+    laws = {m: bias.Law.of(g[:m]) for m in ks}
+    dens = {m: law.above() for m, law in laws.items()}
+    for m, law in laws.items():
+        print(f"  K = {m:>6,}: delta = {dens[m]:.4e}, Gaussian tail variance {law.tail:.3e}")
+    partial = float(np.sum(laws[k].r ** 2)) / 2
+    print(
+        f"  variance: sum over {k} zeros {partial:.8f} + tail {bias.variance_tail(top.t0):.3e}"
+        f" = {partial + bias.variance_tail(top.t0):.8f} against 2 + gamma - log 4 pi"
+        f" = {criteria.LANDREAU_RICHARD:.8f}"
+    )
+
+    lo, hi = bias.BAYS_HUDSON - args.span, bias.BAYS_HUDSON + args.span
+    near = {}
+    print(f"\n-1 - sum over |gamma| <= T of x^(i gamma)/rho near log x = {bias.BAYS_HUDSON}")
+    for m in sorted({m for m in (*ks, 300, 3000) if m <= k}):
+        yp, sp = bias.peak(lo, hi, g[:m])
+        a = float(bias.allowance(yp, g[:m], w[:m])[0])
+        near[m] = {"y": yp, "max": sp, "allowance": a}
+        print(f"  K = {m:>6,}: max {sp:+.5f} at {yp:.6f}, allowance {a:.1e}")
+    alpha = (top.t0 / 4) ** 2
+    taper = bias.lehman(g, alpha)
+    at = float(bias.zero_sum(bias.BAYS_HUDSON, g, taper)[0])
+    yl, sl = bias.peak(lo, hi, g, taper)
+    print(
+        f"  Lehman weights exp(-gamma^2 / 2 alpha), alpha = {alpha:.3g}: {at:+.5f} at"
+        f" {bias.BAYS_HUDSON}, max {sl:+.5f} at {yl:.6f}"
+    )
+    scan_y = np.arange(5.0, args.scan, 1e-3)
+    scan = bias.zero_sum(scan_y, g[:lead_k])
+    j = int(np.argmax(scan))
+    print(
+        f"  largest value on [5, {args.scan:g}] with K = {lead_k}:"
+        f" {scan[j]:+.5f} at {scan_y[j]:.3f}"
+    )
+
+    body = {
+        "zeros": k,
+        "height": top.t0,
+        "width": float(w.max()),
+        "decades": rows,
+        "grid": {"x": grid.tolist(), "E": exact.tolist()},
+        "density": {str(m): d for m, d in dens.items()},
+        "variance": {"partial": partial, "tail": bias.variance_tail(top.t0)},
+        "skewes": {str(m): v for m, v in near.items()},
+        "lehman": {"alpha": alpha, "at": at, "y": yl, "max": sl},
+        "scan": {"to": args.scan, "max": float(scan[j]), "at": float(scan_y[j])},
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        dense = np.geomspace(100, args.xmax, 4000)
+        few = min(100, k)
+        curves = {few: bias.normalized(dense, bias.riemann_pi(dense, g[:few]))}
+        y = np.linspace(lo, hi, 8001)
+        sk = {m: bias.zero_sum(y, g[:m]) for m in sorted({lead_k, min(3000, k), k})}
+        charts.bias(grid, exact, dense, curves, y, sk, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator))
     rows = [
@@ -1127,6 +1238,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_explicit)
+
+    s = sub.add_parser("bias", help="Chebyshev's bias: pi(x) against li(x) and Skewes")
+    s.add_argument("--height", type=float, default=1e4)
+    s.add_argument("--xmax", type=float, default=1e10)
+    s.add_argument("--points", type=int, default=60)
+    s.add_argument("--width", type=float, default=1e-9, help="bracket width for every zero")
+    s.add_argument("--span", type=float, default=0.05, help="half width of the window in log x")
+    s.add_argument("--scan", type=float, default=1000.0, help="top of the log x scan")
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_bias)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
