@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.integrate import quad
+from scipy.optimize import minimize_scalar
 from scipy.special import expi, j0
 
 from zeta_checker.criteria import LANDREAU_RICHARD
@@ -31,6 +32,29 @@ def zero_sum(y, gammas, weights=None) -> np.ndarray:
     for i in range(0, len(y), CHUNK):
         out[i : i + CHUNK] = 2 * (np.exp(1j * np.outer(y[i : i + CHUNK], rho.imag)) @ c).real
     return -1 - out
+
+
+def lehman(gammas, alpha: float) -> np.ndarray:
+    g = np.asarray(gammas, dtype=float)
+    return np.exp(-g * g / (2 * alpha))
+
+
+def peak(lo: float, hi: float, gammas, weights=None) -> tuple[float, float]:
+    step = 0.1 * 2 * math.pi / float(np.max(gammas))
+    y = np.arange(lo, hi, step)
+    s = zero_sum(y, gammas, weights)
+    tops = np.flatnonzero((s[1:-1] >= s[:-2]) & (s[1:-1] >= s[2:])) + 1
+    best = (float(y[np.argmax(s)]), float(s.max()))
+    for i in tops[np.argsort(s[tops])[-5:]]:
+        res = minimize_scalar(
+            lambda u, c=y[i]: -zero_sum(c + u, gammas, weights)[0],
+            bounds=(-step, step),
+            method="bounded",
+            options={"xatol": 1e-12},
+        )
+        if -res.fun > best[1]:
+            best = (float(y[i] + res.x), float(-res.fun))
+    return best
 
 
 def allowance(y, gammas, width) -> np.ndarray:

@@ -83,3 +83,24 @@ def test_allowance_covers_any_point_in_the_brackets(zeros):
     for _ in range(5):
         moved = bias.zero_sum(y, g + w * (rng.random(len(g)) - 0.5))
         assert np.all(np.abs(moved - base) <= a)
+
+
+def test_peak_beats_a_fine_grid(zeros):
+    g = zeros[0][:2000]
+    lo, hi = bias.BAYS_HUDSON - 0.01, bias.BAYS_HUDSON + 0.01
+    y, s = bias.peak(lo, hi, g)
+    fine = bias.zero_sum(np.linspace(lo, hi, 200_001), g)
+    assert lo <= y <= hi
+    assert s >= fine.max() - 1e-12
+    assert bias.zero_sum(y, g)[0] == pytest.approx(s, abs=1e-14)
+
+
+def test_lehman_weights_fade_the_high_zeros(zeros):
+    g = zeros[0]
+    y = np.array([bias.BAYS_HUDSON])
+    assert bias.zero_sum(y, g, bias.lehman(g, 1e30)) == pytest.approx(
+        bias.zero_sum(y, g), abs=1e-12
+    )
+    low = g < 1000
+    damped = bias.zero_sum(y, g, bias.lehman(g, 1e4))
+    assert damped == pytest.approx(bias.zero_sum(y, g[low], bias.lehman(g[low], 1e4)), abs=1e-9)
