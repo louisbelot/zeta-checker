@@ -1,0 +1,65 @@
+\documentclass{article}
+\usepackage{amsthm}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem*{claim}{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}{Remark}
+\begin{document}
+\section{Introduction}
+\begin{theorem}[Main theorem]\label{thm:main}
+Every zero is on the line.
+\end{theorem}
+The proof is in Section~\ref{sec:proof}; it uses Lemma~\ref{lem:a} and Proposition~\ref{prop:late}.
+\input{sections/defs}
+\section{Proof}\label{sec:proof}
+\begin{lemma}\label{lem:a}
+A holds.
+\end{lemma}
+\begin{proof}
+By Lemma~\ref{lem:b}. % TODO this step has a gap
+\end{proof}
+\begin{lemma}\label{lem:b}
+B holds.
+\end{lemma}
+\begin{remark}
+Nothing to see, 50\% of the time.
+\end{remark}
+\begin{proof}
+Apply \cref{lem:a,lem:missing}.
+\end{proof}
+\begin{lemma}[{Weil \cite{weil}}]\label{lem:weil}
+C holds.
+\end{lemma}
+\begin{lemma}\label{lem:open}
+D holds. \todo{write the proof}
+\end{lemma}
+\iffalse
+\begin{theorem}\label{thm:hidden}
+Hidden, see \ref{lem:a}.
+\end{theorem}
+\fi
+\section*{Unnumbered}
+\begin{lemma}\label{lem:c}
+Still Lemma 2.5.
+\end{lemma}
+\begin{proof}
+Trivial.
+\end{proof}
+\appendix
+\section{Auxiliary}
+\begin{proposition}\label{prop:late}
+E holds by \cite{conrey, nobody}.
+\end{proposition}
+\begin{proof}
+Details are left to the reader.
+\end{proof}
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Combine Lemma~\ref{lem:a} with \cref{prop:late}.
+\end{proof}
+\label{lem:a}
+\input{../outside}
+\bibliography{refs}
+\end{document}
