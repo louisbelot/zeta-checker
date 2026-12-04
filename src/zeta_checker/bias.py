@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy.integrate import quad
+from scipy.special import expi
+
+LOG2 = math.log(2)
+BAYS_HUDSON = 727.951335792
+CHUNK = 1024
+
+
+def li(x) -> np.ndarray:
+    return expi(np.log(np.asarray(x, dtype=float)))
+
+
+def normalized(x, pi) -> np.ndarray:
+    x = np.asarray(x, dtype=float)
+    return (np.asarray(pi, dtype=float) - li(x)) * np.log(x) / np.sqrt(x)
+
+
+def zero_sum(y, gammas, weights=None) -> np.ndarray:
+    y = np.atleast_1d(np.asarray(y, dtype=float))
+    rho = 0.5 + 1j * np.asarray(gammas, dtype=float)
+    c = 1 / rho if weights is None else weights / rho
+    out = np.empty(len(y))
+    for i in range(0, len(y), CHUNK):
+        out[i : i + CHUNK] = 2 * (np.exp(1j * np.outer(y[i : i + CHUNK], rho.imag)) @ c).real
+    return -1 - out
+
+
+def allowance(y, gammas, width) -> np.ndarray:
+    a = np.abs(0.5 + 1j * np.asarray(gammas, dtype=float))
+    y = np.atleast_1d(np.asarray(y, dtype=float))
+    w = np.asarray(width, dtype=float)
+    return y * np.sum(w / a) + np.sum(w / a**2)
+
+
+def mobius(n: int) -> np.ndarray:
+    mu = np.ones(n + 1, dtype=int)
+    mu[0] = 0
+    for p in range(2, n + 1):
+        if all(p % q for q in range(2, math.isqrt(p) + 1)):
+            mu[p::p] *= -1
+            mu[p * p :: p * p] = 0
+    return mu
+
+
+def _far(u: float) -> float:
+    return quad(lambda s: math.exp(-2 * s) / (-math.expm1(-2 * s) * s), math.log(u), np.inf)[0]
+
+
+def J(u, gammas) -> np.ndarray:
+    u = np.atleast_1d(np.asarray(u, dtype=float))
+    out = np.zeros(len(u))
+    live = u >= 2
+    lu = np.log(u[live])
+    rho = 0.5 + 1j * np.asarray(gammas, dtype=float)
+    zeros = np.zeros(len(lu))
+    for i in range(0, len(lu), CHUNK // 8):
+        zeros[i : i + CHUNK // 8] = 2 * expi(np.outer(lu[i : i + CHUNK // 8], rho)).real.sum(axis=1)
+    far = np.array([_far(v) for v in u[live]])
+    out[live] = expi(lu) - zeros - LOG2 + far
+    return out
+
+
+def riemann_pi(x, gammas) -> np.ndarray:
+    x = np.atleast_1d(np.asarray(x, dtype=float))
+    top = int(math.log2(x.max()))
+    mu = mobius(max(top, 1))
+    return sum(mu[n] / n * J(x ** (1 / n), gammas) for n in range(1, top + 1) if mu[n])
