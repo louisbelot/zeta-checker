@@ -35,9 +35,11 @@ from zeta_checker import (
     manuscript,
     nicolas,
     pdftext,
+    resgraph,
     riesz,
     sharp,
     statements,
+    texsrc,
     turing,
     zeros,
 )
@@ -171,12 +173,32 @@ def cmd_find(args) -> int:
     return 0
 
 
+def print_graph(nodes: list[str], edges, names: dict[str, str], main: str | None) -> dict:
+    loops = resgraph.cycles(nodes, edges)
+    ahead = resgraph.forward(nodes, edges)
+    print(f"\ncycles among results: {len(loops)}")
+    for c in loops:
+        print("  " + " -> ".join(names[v] for v in c))
+    print(f"references to a result stated later: {len(ahead)}")
+    for a, b in ahead[:20]:
+        print(f"  {names[a]} -> {names[b]}")
+    out = {"cycles": loops, "forward": ahead}
+    if main is not None:
+        reach = resgraph.cone(main, edges)
+        d = resgraph.depth(main, nodes, edges)
+        print(f"cone of {names[main]}: {len(reach)} of {len(nodes)} results, longest chain {d}")
+        out |= {"main": main, "cone": sorted(reach, key=nodes.index), "depth": d}
+    return out
+
+
 def cmd_manuscript(args) -> int:
     outline = args.text.with_name(args.text.name.removesuffix(".txt") + ".outline.txt")
     tr = manuscript.triage(
         args.text.read_text(encoding="utf-8"),
         outline.read_text(encoding="utf-8") if outline.exists() else "",
     )
+    if args.main is not None and args.main not in {r.num for r in tr.results}:
+        raise SystemExit(f"no numbered result {args.main}")
     if tr.chapters:
         print(table([(t, p, n) for t, p, n in tr.chapters], ["part", "page", "pages"]))
         print()
@@ -217,7 +239,48 @@ def cmd_manuscript(args) -> int:
     print(table(rows, ["key", "cites", "pages", "entry"]))
     never = sorted(set(tr.bibliography) - set(tr.citations))
     print(f"entries never cited in brackets: {len(never)}")
-    dump(args.json, tr.as_dict())
+    nodes = list(dict.fromkeys(r.num for r in tr.results))
+    names = {n: labels[n].label for n in nodes}
+    graph = print_graph(nodes, tr.edges, names, args.main)
+    dump(args.json, tr.as_dict() | {"graph": graph})
+    return 0
+
+
+def cmd_tex(args) -> int:
+    tr = texsrc.scan(args.main_tex)
+    if args.main is not None and args.main not in {i.label for i in tr.items}:
+        raise SystemExit(f"no result labelled {args.main}")
+    kinds = Counter(i.kind for i in tr.items)
+    print(f"theorem-like environments: {len(tr.items)}")
+    print(table(kinds.most_common(), ["kind", "count"]))
+    if args.index:
+        for i in tr.items:
+            title = f" ({i.title})" if i.title else ""
+            print(f"  {i.file}:{i.line}  {i.name}{title}  [{i.node}]")
+    if tr.unresolved_inputs:
+        print(f"inputs not read: {', '.join(tr.unresolved_inputs)}")
+    names = {i.node: i.name or i.node for i in tr.items}
+    refs = sum(tr.edges.values())
+    print(f"\nreferences between results: {refs} ({len(tr.edges)} distinct pairs)")
+    print(f"references to undefined labels: {sum(tr.dangling.values())}")
+    for k, v in sorted(tr.dangling.items()):
+        print(f"  {k}  x{v}")
+    print(f"labels defined twice: {len(tr.duplicate_labels)}")
+    for k, v in sorted(tr.duplicate_labels.items()):
+        print(f"  {k}  x{v}")
+    unproved = [i for i in tr.items if texsrc.needs_proof(i) and not i.proved]
+    print(f"\nresults with no proof environment: {len(unproved)}")
+    rows = [(f"{i.file}:{i.line}", i.name, "yes" if i.cites else "", i.node) for i in unproved]
+    print(table(rows, ["where", "result", "cites", "label"]))
+    print(f"\nmarkers: {len(tr.markers)}")
+    for kind, f, n, text in tr.markers:
+        print(f"  {f}:{n} [{kind}] {text[:140]}")
+    unknown = sorted(set(tr.citations) - tr.bibliography) if tr.bibliography else []
+    print(f"\nbibliography: {len(tr.bibliography)} entries, {len(tr.citations)} keys cited")
+    print(f"  cited but not in the bibliography: {', '.join(unknown) or '-'}")
+    print(f"  never cited: {len(tr.bibliography - set(tr.citations))}")
+    graph = print_graph([i.node for i in tr.items], tr.edges, names, args.main)
+    dump(args.json, tr.as_dict() | {"graph": graph})
     return 0
 
 
@@ -1102,7 +1165,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--index", action="store_true", help="print every numbered result")
     s.add_argument("--top", type=int, default=15)
     s.add_argument("--json", type=Path)
+    s.add_argument("--main", help="number of the main result, e.g. 1.1")
     s.set_defaults(run=cmd_manuscript)
+
+    s = sub.add_parser("tex", help="theorem graph, proofs and markers from LaTeX source")
+    s.add_argument("main_tex", type=Path)
+    s.add_argument("--index", action="store_true")
+    s.add_argument("--main", help="label of the main result")
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_tex)
 
     s = sub.add_parser("config", help="toolchain, dependencies and Lake options")
     s.add_argument("root", type=Path)
