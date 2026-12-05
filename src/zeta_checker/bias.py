@@ -109,9 +109,9 @@ class Law:
     tail: float
 
     @classmethod
-    def of(cls, gammas) -> Law:
+    def of(cls, gammas, total: float = LANDREAU_RICHARD) -> Law:
         r = 2 / np.abs(0.5 + 1j * np.asarray(gammas, dtype=float))
-        return cls(r, LANDREAU_RICHARD - float(np.sum(r * r)) / 2)
+        return cls(r, total - float(np.sum(r * r)) / 2)
 
     @property
     def variance(self) -> float:
@@ -129,3 +129,8 @@ class Law:
         f = np.sin(-mean * t) / t * self.cf(t)
         integral = h * (-mean / 2 + f[:-1].sum() + f[-1] / 2)
         return 0.5 - integral / math.pi
+
+    def pdf(self, x, mean: float = 0.0, top: float = 80.0, n: int = 40_000) -> np.ndarray:
+        t = np.linspace(0.0, top, n + 1)
+        f = np.cos(np.outer(np.asarray(x, dtype=float) - mean, t)) * self.cf(t)
+        return (top / n) * (f.sum(axis=1) - (f[:, 0] + f[:, -1]) / 2) / math.pi

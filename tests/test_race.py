@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from zeta_checker import bounds, lfunc, race
+from zeta_checker import bias, bounds, lfunc, race
 from zeta_checker.lfunc import Character
 
 
@@ -101,3 +101,40 @@ def test_explicit_formula_needs_the_constant(zeros4):
     exact = race.exact_Pi(x, r.count_a - r.count_b, c)
     off = float(race.explicit_Pi(x, g, c)[0]) - math.log(float(c.L0())) - exact
     assert abs(off) > 0.5
+
+
+def test_rubinstein_sarnak_densities(zeros4):
+    c, g = zeros4
+    d4 = bias.Law.of(g, c.variance()).above(1.0)
+    assert round(d4, 4) == 0.9959
+    c3 = Character(-3)
+    run, certs = lfunc.count_zeros(c3, 1000.0)
+    d3 = bias.Law.of(run.ordinates[: certs[0].count], c3.variance()).above(1.0)
+    assert 0.9990 <= d3 < 0.9991
+
+
+def test_law_pdf_is_a_density(zeros4):
+    c, g = zeros4
+    law = bias.Law.of(g, c.variance())
+    u = np.linspace(-2.0, 4.0, 3001)
+    f = law.pdf(u, 1.0)
+    h = u[1] - u[0]
+    w = np.full(len(u), h)
+    w[[0, -1]] = h / 2
+    assert np.sum(w * f) == pytest.approx(1, abs=1e-9)
+    assert np.sum(w * f * u) == pytest.approx(1, abs=1e-9)
+    assert np.sum(w * f * (u - 1) ** 2) == pytest.approx(c.variance(), abs=1e-9)
+    neg = u <= 0
+    assert np.sum(w[neg] * f[neg]) - h / 2 * f[u == 0][0] == pytest.approx(
+        1 - law.above(1.0), abs=1e-5
+    )
+
+
+def test_zero_sum_tracks_the_race(zeros4):
+    c, g = zeros4
+    xs = np.geomspace(1e4, 1e7, 200).astype(np.int64)
+    r = race.scan(4, 1, 3, int(xs[-1]), samples=xs)
+    e = np.array([r.samples[int(x)] for x in xs]) * np.log(xs) / np.sqrt(xs)
+    pred = -bias.zero_sum(np.log(xs.astype(float)), g)
+    assert np.corrcoef(e, pred)[0, 1] > 0.95
+    assert abs(np.mean(e - pred)) < 0.3
