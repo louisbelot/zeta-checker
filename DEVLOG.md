@@ -1107,3 +1107,59 @@ Tests: 563 pass (new test_chars, test_grh, test_argument, test_dh, two CLI tests
 Next: the mod 3 race crossing at 608,981,813,029 with a faster sieve, the mod 8 race with
 three characters, and the class number formula for |d| ≤ 10^5. The argument principle
 could also run on the Turing windows of ζ as a second count.
+
+## 2026-12-05, later
+
+Three checks on real characters χ_d, all for every fundamental discriminant up to 10^5 in
+absolute value: the class number formula against reduced forms, no real zeros in (0, 1),
+and the low-lying zeros against the symplectic one-level density. New modules `classno`,
+`realzeros` and `lowzeros`, commands of the same names.
+
+**lfunc.** `kroneckers(d, n)` is a numpy Jacobi symbol (the loop runs over bits of the
+arguments, not over n), so building the 10^5 values of a character costs milliseconds
+instead of seconds. `LSeries.real(σ)` is the Euler-Maclaurin evaluator on the real axis,
+12 Bernoulli terms from u ≥ 6. The pole terms cancel because the coefficients sum to zero;
+written as `-Σ c_r log(qu) (e^x - 1)/x` with `x = (1 - s) log(qu)` they are exact at s = 1.
+For real s the remainder is at most the first omitted term. Matches mpmath to 1e-15; the
+error bound is 2e-9 at q = 10^5, σ = 1/2. One trap again: `mpmath.dirichlet` hangs at s = 1,
+so the tests check s = 1 against closed forms (π/4, 2 log φ/√5, 3π/√23).
+
+**Class numbers.** Definite forms are enumerated with numpy over all (a, b) with
+`a ≤ √(|d|/3)`. For d > 0, the reduced indefinite forms (0 < b < √d,
+√d - b < 2|a| < √d + b) are walked under ρ; cycles give h⁺. The regulator is the sum of
+`log((P + √d)/Q)` over one period of the continued fraction of `(d mod 2 + √d)/2`, and the
+parity of the period gives N(ε). The code refuses to continue if that parity disagrees with
+whether `(-1, b, -c)` sits in the principal cycle. Never happened. Full run: 60,786
+discriminants, largest |formula - h| 2.8e-13, largest bound 1.9e-7, 398 s on 14 workers.
+Watkins's Table 4 (OEIS A046125 and A038552, fetched once and stored as a constant) gives
+the number of imaginary fields with each class number and the largest |d|; for the 24 class
+numbers whose largest |d| is at most 10^5 the counts agree. Largest class numbers in range:
+h(-95471) = 533 and, for real fields, h(90001) = 87.
+
+**Real zeros.** The completed function as a sum of `n^a [G(z) + G(1 - z')]` terms with
+`G(z, x) = Γ(z, x) x^(-z)`. Every term is increasing in σ on [1/2, 1] because `∂G/∂z` grows
+with z, so Λ on [α, β] is at least the positive terms at α minus the negative terms at β.
+Bisection from 8 pieces; at most 44 pieces for any character, 27 s for all 60,786. The
+allowance of 1e-12 per G value rests on a measured 2.3e-14 against mpmath; tests also check
+the tail bound against the dropped terms and that a planted zero at σ = 3/4 is refused. The
+same series at σ = 1 is the second evaluation of L(1, χ_d) in `classno` (gap 7.4e-15).
+
+**Low zeros.** On the line the series is `2 Re ∫ K(v) e^((1/2+a)v/2) e^(itv/2) dv` with one
+theta-like K, so a character costs one 400-node Gauss-Legendre sample plus dot products. Zeros
+from a 0.01 grid and Brent. A 0.05 grid missed 2 of 10,941 zeros near |d| = 10^5 (close
+pairs); 0.0025 finds nothing more than 0.01. A first version also kept sign changes in the
+last cell past T; that inflated the count by about 1,500 and a test now pins x < 6.
+Results: 361,694 zeros below unfolded height 6 for 60,179 characters, 6.010 per character
+(Gram's law: 83% of the intervals [n, n + 1) for 1 ≤ n ≤ 5 hold exactly one zero, so the
+θ-unfolded histogram oscillates with period 1). The sinc⁴ one-level
+statistic falls from 0.376 to 0.317 (d < 0) and 0.422 to 0.352 (d > 0) across the dyadic
+bins; fitting A + B/log|d| gives 0.216 ± 0.027 and 0.211 ± 0.029 against 5/24 = 0.2083.
+94 s on 14 workers.
+
+Tests: 606 pass (563 before; new test_classno, test_realzeros, test_lowzeros,
+lfunc tests for the vectorized symbol and the real axis, three CLI tests).
+
+Next: the mod 3 race crossing at 608,981,813,029 with a faster sieve, the mod 8 race with
+three characters, and Fiorilli-Martin's asymptotic series for the race densities. The
+first-zero distribution could be compared with the symplectic Fredholm determinant
+(Bornemann's quadrature method) instead of the smoothed statistic.
