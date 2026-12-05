@@ -466,7 +466,7 @@ def classno(rows, path: Path) -> None:
     a1.set_xlabel("$|d|$")
     a1.set_ylabel("$h(d)$")
     a1.set_title(
-        rf"Imaginary quadratic fields, $|d| \leq {top:,}$: $h = w\sqrt{{|d|}}\,L(1,\chi_d)/2\pi$"
+        rf"Imaginary quadratic fields, $|d| \leq$ {top:,}: $h = w\sqrt{{|d|}}\,L(1,\chi_d)/2\pi$"
     )
     a1.legend(loc="upper left", frameon=False, fontsize=8)
     a1.grid(alpha=0.3, which="major")

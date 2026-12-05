@@ -1417,6 +1417,87 @@ interval arithmetic, each zero is enclosed in a box of side 0.012 and so is its 
 whose proof needs the Euler product, so the certificate proves nothing about f. The point is only that the certificate refuses and the four
 pairs it misses are exactly the ones the argument principle finds.
 
+## The class number formula, |d| ≤ 10^5
+
+For a fundamental discriminant d the class number formula ties `L(1, χ_d)` to the
+arithmetic of the quadratic field: `h = w √|d| L(1, χ_d) / 2π` when d < 0 (w = 6, 4 or 2
+roots of unity) and `h R = √d L(1, χ_d) / 2` when d > 0, R the regulator. `classno` computes
+both sides with nothing shared between them.
+
+The analytic side is the Euler-Maclaurin code from `lfunc`, moved to the real axis
+(`LSeries.real`). At s = 1 the pole terms of the Hurwitz zeta functions cancel because
+`Σ χ(r) = 0`, and the code evaluates their sum as `-Σ χ(r) log(qu) (e^x - 1)/x` with
+`x = (1 - s) log(qu)`, which is exact at s = 1 and stable next to it. The remainder after
+12 Bernoulli terms is bounded by the first omitted term (valid for real s), plus a rounding
+bound. A second, unrelated evaluation of `L(1, χ_d)` comes from the incomplete gamma series
+of the next section. The two agree to 7.4e-15 everywhere.
+
+The algebraic side is Gauss's reduction theory. For d < 0, h counts primitive reduced forms
+`(a, b, c)`, `|b| ≤ a ≤ c`. For d > 0 the reduced indefinite forms fall into cycles under
+the reduction operator ρ; the number of cycles is the narrow class number h⁺, and
+`h = h⁺` when the principal cycle also holds `(-1, b, -c)` (a unit of norm -1), else
+`h = h⁺/2`. The regulator comes from the continued fraction of `ω = (d mod 2 + √d)/2`:
+`R = Σ log((P_i + √d)/Q_i)` over one period, and the parity of the period gives the norm of
+the unit. The code checks that the parity and the principal cycle agree, and the tests check
+R against brute-force Pell solutions.
+
+```
+zeta-checker classno --max 100000 --chart docs/classno.png
+60,786 fundamental discriminants with |d| <= 100,000 (30,392 negative, 30,394 positive)
+h from reduced forms equals the analytic formula within its bound: 60,786
+largest |formula - h| = 2.84e-13 (d = -98159, h = 508); largest bound 1.86e-07
+L(1, chi_d) by Euler-Maclaurin against the incomplete gamma series: largest gap 7.44e-15 (d = -3)
+real fields: unit of norm -1 for 8,497 of 30,394; h = 1 for 10,079; narrow class number twice h for 21,897
+largest class numbers: h(-95471) = 533, h(90001) = 87 with R = 6.3969
+Watkins (2004) Table 4, h with every field inside the range: 24 of 24 counts agree
+398 s on 14 workers
+```
+
+The last line is an outside check. Watkins (Math. Comp. 2004) found every imaginary quadratic
+field with class number up to 100. For each h whose largest |d| in his table is at most
+10^5 (h ≤ 23 and h = 25), the number of d < 0 with that class number must equal his count,
+and it does: 9 fields with h = 1 (the Heegner list), 18 with h = 2, up to 68 with h = 23.
+In the chart, his largest discriminant for each h sits on the lower edge of the cloud, where
+it should.
+
+![h(d) against |d| and the distribution of L(1, χ_d)](docs/classno.png)
+
+## No real zeros of L(s, χ_d) in (0, 1)
+
+A real zero of `L(s, χ_d)` close to 1 would be a Siegel zero. For each real character this
+checks that there are none in (0, 1) at all, the question Low (1968) and Watkins (2004)
+settled for odd characters to much larger moduli, here with a different series. For a real primitive character the completed function is
+
+```
+Λ(s) = (q/π)^((s+a)/2) Γ((s+a)/2) L(s, χ) = Σ χ(n) n^a [G((s+a)/2, x_n) + G((1-s+a)/2, x_n)]
+G(z, x) = ∫_1^∞ e^(-xu) u^(z-1) du = Γ(z, x) x^(-z),   x_n = π n² / q
+```
+
+(the root number is 1 for every real χ). Each `g_n(σ) = n^a [G((σ+a)/2) + G((1-σ+a)/2)]`
+is positive and, because `∂G/∂z = ∫ e^(-xu) u^(z-1) log u du` grows with z, increasing on
+[1/2, 1]. So on any interval `[α, β]` there,
+`Λ(σ) ≥ Σ_{χ(n)=1} g_n(α) - Σ_{χ(n)=-1} g_n(β)`. The checker splits [1/2, 1] into 8
+pieces and halves any piece where this lower bound is not positive. Since
+`Λ(σ) = Λ(1 - σ)` and the gamma factor is positive on (0, 1), a positive Λ on [1/2, 1]
+rules out zeros on all of (0, 1). The series stops at `x_n ≥ 40` with a tail bound from
+`G(z, x) ≤ e^(-x)/x` for z ≤ 1. Each G value gets a relative allowance of 1e-12; the tests
+measure scipy's `gammaincc` against mpmath at 2.3e-14 or better over the range used, and a
+planted series with a zero at σ = 3/4 is refused.
+
+```
+zeta-checker realzeros --max 100000
+60,786 real primitive characters chi_d with |d| <= 100,000: L(sigma, chi_d) > 0 on [1/2, 1] certified for 60,786, so no real zeros in (0, 1)
+smallest certified lower bound for L on [1/2, 1]: 0.000004 (d = -72787)
+smallest L(1/2, chi_d) = 0.001798 (d = 14693)
+intervals per character: at most 44; evaluation points 559,386
+26.9 s on 14 workers
+```
+
+Watkins reached 3·10^8 with Epstein zeta functions of binary forms. The point here is a short
+certificate that anyone can rerun in half a minute. The smallest lower bound is small only
+because pieces are halved until the bound turns positive; L itself stays above 0.0017 at
+σ = 1/2 across the range.
+
 ## Tests
 
 ```
