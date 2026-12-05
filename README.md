@@ -77,6 +77,7 @@ zeta-checker sharp                      36 published prime bounds: where each on
 zeta-checker turing                     every zero to a height, counted and certified (Turing 1953)
 zeta-checker explicit                   von Mangoldt's explicit formulas for ψ and ψ1 from the zeros
 zeta-checker bias                       Chebyshev's bias, Riemann's formula for π, the Skewes crossing
+zeta-checker race                       prime races mod 3 and 4 from the zeros of L(s, χ)
 zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
 ```
 
@@ -1210,6 +1211,109 @@ largest value of the sum for log x in [5, 1000] is -0.02006 at 853.853, the regi
 Riele found in 1987 (6.658e370).
 
 ![E(x) against Riemann's formula, and the zero sum near the crossing](docs/bias.png)
+
+## Prime races mod 4 and mod 3
+
+Primes 3 mod 4 stay ahead of primes 1 mod 4 almost all the time. Leech (1957) found the
+first exception at 26861, and Bays and Hudson (1978) found that most of the exceptions
+below 2·10^10 sit in one stretch of about 410 million integers near 1.85·10^10. The same
+mechanism as in the section above drives it, with the zeros of `L(s, χ_{-4})` in place of
+the zeta zeros, so the check has three parts: the zeros, the race, and the law that links
+them.
+
+**Zeros of L(s, χ).** `lfunc.Character(d)` is the Kronecker symbol `(d/·)` for a
+fundamental discriminant d, which covers every real primitive character. With `a = 1` for
+odd characters and `θ(t, χ) = (t/2) log(q/π) + Im log Γ((1/2 + a + it)/2)`, the function
+`Z(t, χ) = e^(iθ) L(1/2 + it, χ)` is real, and `N(T, χ) = θ(T)/π + S(T, χ)` counts the
+zeros with `0 < γ ≤ T` (no `+1`, since `L(s, χ)` has no pole). L is evaluated as
+`q^(-s) Σ_a χ(a) ζ(s, a/q)`: the first `qM` terms directly, the rest by Euler-Maclaurin
+with 24 Bernoulli terms, and the error carries Backlund's bound on the remainder plus a
+bound on the float rounding. Against `mpmath.dirichlet` at 30 digits the values agree to
+1e-13 and the stated bound stays under 5e-10 up to t = 1500. 10,000 values at t ≤ 2000
+take 0.3 s.
+
+The Gram-block scan and Turing's method from `turing` now take a family (θ, Gram points,
+signs, the bound on `∫ S`), so the same code certifies both. For Dirichlet L-functions the
+bound is Trudgian's (2011, Thm 3.3), `|∫_{t1}^{t2} S(t, χ) dt| ≤ 1.975 + 0.084 log(q t2/2π)`
+for `t2 > t1 > 50`, or Rumely's (1993) `1.8397 + 0.1242 log(q t2/2π)`, whichever is
+larger at that height. Below the first Gram point, where θ is not yet increasing, the scan
+samples Z every 0.02.
+
+```
+zeta-checker race --mod 4 --height 5000 --limit 2e10
+L(s, chi_-4): N(5000) = 5623 by Turing's method, excess 0.052, certified: True
+first zeros 6.0209489047, 10.2437703041, 12.9880980123; brackets at most 1.2e-08 wide; 12.7 s
+```
+
+Eight characters (`d = -4, -3, 5, 8, -8, -7, 12, -20`) all certify at T = 1000, and their
+counts sit inside the explicit bound of Bennett, Martin, O'Bryant and Rechnitzer
+(arXiv:2005.02989). A test deletes two found zeros and checks that the certificate fails.
+
+**The race.** `race.scan(q, a, b, limit)` sieves in segments of 4M on a process pool. A
+first pass sums `Δ = π(x;q,b) - π(x;q,a)` per segment, a second pass walks each segment
+from its starting value and records every region where Δ < 0, the integers it covers, the
+log measure, ties, and the extremes of `E(x) = Δ log x / √x` (taken at both ends of each
+constant piece, since E is monotone on them past e²). Tests compare all of it with a
+brute-force loop.
+
+```
+pi(x;4,1) and pi(x;4,3) to 2e+10 in 26.5 s
+pi(2e+10;4,1) = 441,101,890, pi(2e+10;4,3) = 441,104,825
+6653 regions where class 1 leads, covering 590,860,962 integers
+clusters (a region starting before twice the previous end joins it):
+    first x       last x  regions   integers
+      26861        26862        1          2
+     616841       633798       52       3404
+   12306137     12382326       75      27218
+  951784481    952223490      182     120308
+ 6309280709   6403150198     3117   72069430
+18465126293  19033524538     3226  518640600
+longest region: 18,536,693,261 to 18,953,583,238 (416,889,978 integers)
+ties on 299,027 integers; logarithmic share with class 3 ahead or level on [2, 2e+10]: 0.997965
+E(x) = (pi(x;4,3) - pi(x;4,1)) log x / sqrt x from x = 8: max 2.4134 at 126,227, min -0.4703 at 18,699,356,297
+```
+
+The longest region is the stretch Bays and Hudson describe. Mod 3 the race never changes
+leader up to 2·10^10 (E stays above 0.0821, reached at 198,589); the first change is known
+to come at 608,981,813,029.
+
+**The Rubinstein-Sarnak law.** Under GRH, `E(x) = 1 + 2 Re Σ_{γ>0} x^(iγ)/ρ + O(1/log x)`,
+where the 1 comes from the prime squares, which are all 1 mod 4. Under linear independence
+of the γ, `E(e^y)` has the law of `1 + Σ (2/|ρ|) cos θ_γ`, and Gil-Pelaez gives
+`δ(q; b, a)`, the logarithmic density of the x where class b leads. The tail above T is
+Gaussian with variance `Σ_ρ 1/|ρ|² - Σ_{γ≤T}`, and the total has a closed form: the
+completed L-function is symmetric about 1/2, so `Σ_ρ 1/(ρ(1-ρ)) = 2Λ'/Λ(1, χ)`, which is
+`log(q/π) + ψ((1+a)/2) + 2 L'/L(1, χ)`. For `χ_{-4}` that is 0.155568, equal to the
+closed form through `L'(1, χ_{-4}) = (π/4)(γ + 2 log 2 + 3 log π - 4 log Γ(1/4))` to 1e-12.
+
+```
+mod 4: sum over zeros of 1/|rho|^2: 0.154991 from 5623 zeros, 0.155568 in closed form
+       delta(4;3,1) = 0.995928 under GRH and LI (published 0.9959)
+mod 3: sum over zeros of 1/|rho|^2: 0.112671 from 5393 zeros, 0.113230 in closed form
+       delta(3;2,1) = 0.999063 under GRH and LI (published 0.9990)
+```
+
+Both match Rubinstein and Sarnak (1994). The densities do not move in the sixth digit
+between 380 and 5,623 zeros. The empirical log share on `[2, 2·10^10]` is 0.997965,
+higher than the limit: the histogram in the chart sits right of the law by the
+`O(1/log x)` terms that the law drops.
+
+**The explicit formula for Π(x, χ).** For odd χ, `Π(x, χ) = Σ_{p^k ≤ x} χ(p^k)/k` equals
+`-Σ_ρ li(x^ρ) + log L(0, χ) + ∫_x^∞ dt/((t²-1) log t)`, the last term from the trivial
+zeros at -1, -3, .... `L(0, χ) = -B_{1,χ} = -(1/q) Σ χ(a) a`, so 1/2 for `χ_{-4}` and
+1/3 for `χ_{-3}`. The truncated sum smears each prime's jump over a window of width about
+`x/T`, so the check runs in the middle of the widest prime gap after `10^j`:
+
+```
+     x  Pi(x, chi)  m = 1405  m = 2811  m = 5623
+  1344  0.8000      +0.0066   -0.0149   +0.0204
+ 11760  -5.9345     +0.0315   -0.1109   +0.1700
+100880  11.9139     +0.0548   -0.6600   -0.2880
+```
+
+Leaving out `log L(0, χ)` shifts every row by log 2, which a test checks.
+
+![The race mod 4 against the zero sum, and the Rubinstein-Sarnak law](docs/race.png)
 
 ## Tests
 
