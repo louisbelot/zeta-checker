@@ -53,6 +53,31 @@ def kronecker(d: int, n: int) -> int:
     return out * jacobi(d, n)
 
 
+def jacobis(a: np.ndarray, m: np.ndarray) -> np.ndarray:
+    a, m = a % m, m.copy()
+    out = np.ones(len(a), dtype=np.int64)
+    while (live := a != 0).any():
+        while (even := live & (a % 2 == 0)).any():
+            a = np.where(even, a // 2, a)
+            out = np.where(even & ((m % 8 == 3) | (m % 8 == 5)), -out, out)
+        out = np.where(live & (a % 4 == 3) & (m % 4 == 3), -out, out)
+        a, m = np.where(live, m % np.where(live, a, 1), a), np.where(live, a, m)
+    return np.where(m == 1, out, 0)
+
+
+def kroneckers(d: int, n: np.ndarray) -> np.ndarray:
+    n = np.asarray(n, dtype=np.int64)
+    out = np.where(n == 0, int(abs(d) == 1), 1).astype(np.int64)
+    odd = np.maximum(n, 1)
+    two = 0 if d % 2 == 0 else (-1 if d % 8 in (3, 5) else 1)
+    while (even := odd % 2 == 0).any():
+        odd = np.where(even, odd // 2, odd)
+        out = np.where(even, out * two, out)
+    live = n > 0
+    out[live] *= jacobis(np.full(live.sum(), d, dtype=np.int64), odd[live])
+    return out
+
+
 def squarefree(n: int) -> bool:
     return all(n % (p * p) for p in range(2, math.isqrt(n) + 1))
 
@@ -238,7 +263,7 @@ class Character(LSeries):
 
     @cached_property
     def values(self) -> np.ndarray:
-        return np.array([kronecker(self.d, n) for n in range(self.q)])
+        return kroneckers(self.d, np.arange(self.q))
 
     def L0(self) -> Fraction:
         return -sum(Fraction(int(c) * k, self.q) for k, c in enumerate(self.values))

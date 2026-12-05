@@ -31,6 +31,21 @@ def test_jacobi_is_euler_criterion():
             assert lfunc.jacobi(a, p) == (0 if a % p == 0 else 1 if r == 1 else -1)
 
 
+def test_vectorized_kronecker_matches_scalar():
+    n = np.arange(0, 400)
+    for d in (-3, -4, -8, -84, -23, 5, 8, 12, 24, 1001, -9995):
+        assert list(lfunc.kroneckers(d, n)) == [lfunc.kronecker(d, int(k)) for k in n]
+
+
+def test_jacobis_on_random_pairs():
+    rng = np.random.default_rng(7)
+    a = rng.integers(-(10**6), 10**6, 2000)
+    m = 2 * rng.integers(0, 10**5, 2000) + 1
+    assert list(lfunc.jacobis(a, m)) == [
+        lfunc.jacobi(int(x), int(y)) for x, y in zip(a, m, strict=True)
+    ]
+
+
 def test_fundamental_discriminants():
     found = [d for d in range(-30, 31) if lfunc.fundamental(d)]
     assert found == [-24, -23, -20, -19, -15, -11, -8, -7, -4, -3, 5, 8, 12, 13, 17, 21, 24, 28, 29]
