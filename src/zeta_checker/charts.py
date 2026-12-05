@@ -356,3 +356,49 @@ def bias(x, exact, dense, curves, y, sums, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def race(q, a, b, x, e, pred, k, u, pdf, delta, path: Path) -> None:
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.4), dpi=150)
+    a1.plot(
+        x,
+        pred,
+        color="#1f5fa8",
+        lw=0.7,
+        label=rf"$1 + 2\,\mathrm{{Re}} \sum x^{{i\gamma}}/\rho$, {k:,} zeros",
+    )
+    a1.plot(x, e, color="0.1", lw=0.8, label="exact (segmented sieve)")
+    a1.axhline(1, color="0.45", lw=0.9, ls="--", label="mean 1 under GRH")
+    a1.axhline(0, color="#c0392b", lw=0.9)
+    a1.set_xscale("log")
+    a1.set_xlim(x[0], x[-1])
+    a1.set_xlabel("$x$")
+    a1.set_ylabel(rf"$(\pi(x;{q},{b}) - \pi(x;{q},{a})) \log x / \sqrt{{x}}$")
+    a1.set_title(f"The prime race mod {q}: class {a} leads only where the curve dips below 0")
+    a1.set_ylim(-0.6, 3.1)
+    a1.legend(loc="upper center", ncol=3, frameon=False, fontsize=8)
+    a1.grid(alpha=0.3, which="major")
+    a2.hist(
+        e,
+        bins=80,
+        range=(u[0], u[-1]),
+        density=True,
+        color="0.75",
+        label=r"exact, uniform in $\log x$",
+    )
+    a2.plot(u, pdf, color="#1f5fa8", lw=1.2, label="Rubinstein-Sarnak law from the zeros")
+    neg = u <= 0
+    a2.fill_between(
+        u[neg], pdf[neg], color="#c0392b", alpha=0.5, lw=0, label=f"mass below 0: {1 - delta:.6f}"
+    )
+    a2.axvline(0, color="#c0392b", lw=0.9)
+    a2.set_xlim(u[0], u[-1])
+    a2.set_xlabel("$E(x)$")
+    a2.set_ylabel("density")
+    a2.set_title(rf"$\delta({q};{b},{a}) = {delta:.6f}$ under GRH and LI")
+    a2.legend(loc="upper right", frameon=False, fontsize=8)
+    a2.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
