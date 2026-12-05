@@ -137,7 +137,7 @@ class Certificate:
 
     @property
     def certified(self) -> bool:
-        return self.excess < 1
+        return 0 <= self.excess < 1
 
 
 @dataclass
@@ -331,10 +331,10 @@ def turing(run: Run, t0: float, max_intervals: int = 64, fam: Family = ZETA) -> 
 
 
 def count_zeros(
-    T: float, every: float | None = None, fam: Family = ZETA, at=()
+    T: float, every: float | None = None, fam: Family = ZETA, at=(), iters: int = 48
 ) -> tuple[Run, list[Certificate]]:
     run = gram_scan(T, at=np.append(at, T), fam=fam)
-    refine(run, fam=fam)
+    refine(run, iters=iters, fam=fam)
     heights = [T]
     if every:
         good = run.g[run.good]

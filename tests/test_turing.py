@@ -84,6 +84,16 @@ def test_missing_pair_is_caught(run):
     assert not c.certified
 
 
+def test_wrong_constant_term_is_not_certified(run):
+    low = turing.Family(
+        turing.theta, turing.gram, turing.signs, turing.trudgian, turing.TRUDGIAN_FROM, 0
+    )
+    c = turing.turing(run, 1000.0, fam=low)
+    assert c.count == 649
+    assert c.excess < 0
+    assert not c.certified
+
+
 def test_certificate_needs_height_and_a_sample(run):
     with pytest.raises(ValueError, match="is below 527.78"):
         turing.turing(run, 500.0)
