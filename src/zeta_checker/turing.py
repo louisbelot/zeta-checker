@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import cache
@@ -97,6 +98,24 @@ def signs(t) -> np.ndarray:
     return np.where(np.abs(z) > err, np.sign(z), 0).astype(int)
 
 
+def trudgian(t) -> np.ndarray:
+    return TRUDGIAN_A + TRUDGIAN_B * np.log(t)
+
+
+@dataclass(frozen=True)
+class Family:
+    theta: Callable
+    gram: Callable
+    signs: Callable
+    bound: Callable
+    start: float
+    poles: int
+    first: int = -1
+
+
+ZETA = Family(theta, gram, signs, trudgian, TRUDGIAN_FROM, 1)
+
+
 @dataclass(frozen=True)
 class Block:
     first: int
@@ -150,7 +169,7 @@ def _changes(s: np.ndarray) -> int:
     return int(np.count_nonzero(s[1:] != s[:-1]))
 
 
-def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int):
+def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int, sign: Callable):
     k = b - a
     found = _changes(sg[a : b + 1])
     if found >= k:
@@ -160,7 +179,7 @@ def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int):
         frac = np.arange(m) / m
         t = (g[a:b, None] + (g[a + 1 : b + 1] - g[a:b])[:, None] * frac).ravel()
         t = np.append(t, g[b])
-        s = signs(t)
+        s = sign(t)
         s[::m] = sg[a : b + 1]
         found = _changes(s)
         if found >= k or m >= max_split:
@@ -168,16 +187,16 @@ def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int):
         m *= 2
 
 
-def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=()) -> Run:
-    top = int(math.ceil(float(theta(T)) / math.pi)) + extra
-    n = np.arange(-1, top + 1)
-    g = gram(n)
-    sg = signs(g)
+def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=(), fam: Family = ZETA) -> Run:
+    top = int(math.ceil(float(fam.theta(T)) / math.pi)) + extra
+    n = np.arange(fam.first, top + 1)
+    g = fam.gram(n)
+    sg = fam.signs(g)
     good = sg == np.where(n % 2 == 0, 1, -1)
     idx = np.flatnonzero(good)
     blocks, ts, ss = [], [g[: idx[0]]], [sg[: idx[0]]]
     for a, b in zip(idx[:-1], idx[1:], strict=True):
-        blk, t, s = _block(g, sg, int(a), int(b), max_split)
+        blk, t, s = _block(g, sg, int(a), int(b), max_split, fam.signs)
         blocks.append(blk)
         ts.append(t[:-1])
         ss.append(s[:-1])
@@ -186,7 +205,7 @@ def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=()) -> Run:
     t, s = np.concatenate(ts), np.concatenate(ss)
     if len(at):
         extra_t = np.asarray(at, dtype=float)
-        t, s = np.concatenate((t, extra_t)), np.concatenate((s, signs(extra_t)))
+        t, s = np.concatenate((t, extra_t)), np.concatenate((s, fam.signs(extra_t)))
         order = np.argsort(t, kind="stable")
         t, s = t[order], s[order]
     keep = s != 0
@@ -195,10 +214,11 @@ def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=()) -> Run:
     return Run(T, n, g, good, blocks, t, s, t[flip], t[flip + 1])
 
 
-def refine(run: Run, iters: int = 48, width: float = 1e-10) -> None:
+def refine(run: Run, iters: int = 48, width: float = 1e-10, fam: Family = ZETA) -> None:
     lo, hi = run.lo.copy(), run.hi.copy()
+    signs = fam.signs
     left = signs(lo)
-    low = np.flatnonzero(hi < GABCKE_FROM)
+    low = np.flatnonzero(hi < GABCKE_FROM) if fam is ZETA else []
     with mpmath.workdps(MP_DPS):
         for k in low:
             try:
@@ -274,7 +294,9 @@ def tighten(run: Run, idx, width: float = 1e-9, workers: int = 1) -> None:
     run.lo, run.hi = lo, hi
 
 
-def theta_integral_upper(a: float, b: np.ndarray, pieces: int = 64) -> np.ndarray:
+def theta_integral_upper(
+    a: float, b: np.ndarray, pieces: int = 64, theta: Callable = theta
+) -> np.ndarray:
     knots = np.concatenate(([a], b))
     frac = np.arange(pieces) / pieces
     t = (knots[:-1, None] + np.diff(knots)[:, None] * frac).ravel()
@@ -286,9 +308,9 @@ def theta_integral_upper(a: float, b: np.ndarray, pieces: int = 64) -> np.ndarra
     return total + slack
 
 
-def turing(run: Run, t0: float, max_intervals: int = 64) -> Certificate:
-    if t0 <= TRUDGIAN_FROM:
-        raise ValueError(f"t0 = {t0} is below 168 pi")
+def turing(run: Run, t0: float, max_intervals: int = 64, fam: Family = ZETA) -> Certificate:
+    if t0 <= fam.start:
+        raise ValueError(f"t0 = {t0} is below {fam.start:g}")
     if not np.any(run.t == t0):
         raise ValueError(f"t0 = {t0} is not a sample point with a certified sign")
     c = run.count(t0)
@@ -299,21 +321,23 @@ def turing(run: Run, t0: float, max_intervals: int = 64) -> Certificate:
     h = t1 - t0
     inside = (run.hi > t0)[:, None] & (run.hi[:, None] <= t1)
     steps = c * h + np.sum(np.where(inside, t1 - run.hi[:, None], 0.0), axis=0)
-    th = theta_integral_upper(t0, t1)
-    excess = (TRUDGIAN_A + TRUDGIAN_B * np.log(t1) - steps + h + th / np.pi) / h
+    th = theta_integral_upper(t0, t1, theta=fam.theta)
+    excess = (fam.bound(t1) - steps + fam.poles * h + th / np.pi) / h
     k = int(np.argmin(excess))
     return Certificate(float(t0), c, float(excess[k]), float(h[k]))
 
 
-def count_zeros(T: float, every: float | None = None) -> tuple[Run, list[Certificate]]:
-    run = gram_scan(T, at=[T])
-    refine(run)
+def count_zeros(
+    T: float, every: float | None = None, fam: Family = ZETA, at=()
+) -> tuple[Run, list[Certificate]]:
+    run = gram_scan(T, at=np.append(at, T), fam=fam)
+    refine(run, fam=fam)
     heights = [T]
     if every:
         good = run.g[run.good]
         for m in np.arange(every, T, every):
-            heights.append(float(good[np.searchsorted(good, max(m, TRUDGIAN_FROM), side="right")]))
-    return run, [turing(run, h) for h in sorted(set(heights))]
+            heights.append(float(good[np.searchsorted(good, max(m, fam.start), side="right")]))
+    return run, [turing(run, h, fam=fam) for h in sorted(set(heights))]
 
 
 def jumps(run: Run, k: int) -> tuple[np.ndarray, np.ndarray]:

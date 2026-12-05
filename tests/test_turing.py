@@ -85,7 +85,7 @@ def test_missing_pair_is_caught(run):
 
 
 def test_certificate_needs_height_and_a_sample(run):
-    with pytest.raises(ValueError, match="168 pi"):
+    with pytest.raises(ValueError, match="is below 527.78"):
         turing.turing(run, 500.0)
     with pytest.raises(ValueError, match="sample point"):
         turing.turing(run, 900.123)
