@@ -23,6 +23,8 @@ OFFSET_STEPS = 40
 OFFSET_TURN = 0.5
 OFFSET_MIN = 1e-6
 MP_DPS = 20
+REAL_TERMS = 12
+REAL_M = 6
 
 
 def jacobi(a: int, m: int) -> int:
@@ -181,6 +183,36 @@ class LSeries:
         last = np.abs(bern[TERMS] * poch * term).sum(axis=1)
         trunc = last * np.abs(s[:, 0] + 2 * TERMS + 1) / (2 * TERMS + 1.5)
         return direct + tail, trunc + rnd
+
+    def real(self, sigma) -> tuple[np.ndarray, np.ndarray]:
+        s = np.atleast_1d(np.asarray(sigma, dtype=float))[:, None]
+        q, M = self.q, REAL_M
+        n = np.arange(1, q * M + 1)
+        c = self(n)
+        live = c != 0
+        n, c = n[live], c[live].astype(np.result_type(c.dtype, float))
+        logn = np.log(n)
+        terms = c * np.exp(-s * logn)
+        rnd = EPS * (len(n) + 4 + 2 * s[:, 0] * logn[-1]) * np.abs(terms).sum(axis=1)
+        res = np.flatnonzero(self.values)
+        u = M + res / q
+        cu = self.values[res].astype(np.result_type(self.values.dtype, float))
+        logqu = np.log(q * u)
+        power = np.exp(-s * logqu)
+        x = (1 - s) * logqu
+        ratio = np.divide(np.expm1(x), x, out=np.ones_like(x), where=x != 0)
+        tail = -(cu * logqu * ratio).sum(axis=1) / q + (power * cu).sum(axis=1) / 2
+        bern = _bernoulli()
+        poch = s.copy()
+        term = power / u
+        for j in range(REAL_TERMS):
+            piece = bern[j] * poch * term * cu
+            tail = tail + piece.sum(axis=1)
+            rnd = rnd + EPS * (2 * s[:, 0] * logqu.max() + 4 + 2 * j) * np.abs(piece).sum(axis=1)
+            poch = poch * (s + 2 * j + 1) * (s + 2 * j + 2)
+            term = term / (u * u)
+        trunc = np.abs(bern[REAL_TERMS] * poch * term * cu).sum(axis=1)
+        return terms.sum(axis=1) + tail, trunc + rnd + EPS * np.abs(tail) * len(res)
 
     def Z(self, t) -> tuple[np.ndarray, np.ndarray]:
         t = np.atleast_1d(np.asarray(t, dtype=float))

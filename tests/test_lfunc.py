@@ -46,6 +46,25 @@ def test_jacobis_on_random_pairs():
     ]
 
 
+def test_real_axis_against_closed_forms():
+    val, err = Character(-4).real([1.0])
+    assert abs(val[0] - math.pi / 4) <= err[0] < 1e-13
+    val, err = Character(5).real([1.0])
+    assert abs(val[0] - 2 * math.log((1 + math.sqrt(5)) / 2) / math.sqrt(5)) <= err[0]
+    val, err = Character(-23).real([1.0])
+    assert abs(val[0] - 3 * math.pi / math.sqrt(23)) <= err[0]
+
+
+def test_real_axis_against_mpmath():
+    for d in (-3, 8, -163, 229, -1555):
+        chi = Character(d)
+        sig = [0.25, 0.5, 0.75, 0.999]
+        val, err = chi.real(sig)
+        ref = [float(chi.mp_L(s)) for s in sig]
+        assert np.all(np.abs(val - ref) <= err + 1e-15)
+        assert err.max() < 1e-8
+
+
 def test_fundamental_discriminants():
     found = [d for d in range(-30, 31) if lfunc.fundamental(d)]
     assert found == [-24, -23, -20, -19, -15, -11, -8, -7, -4, -3, 5, 8, 12, 13, 17, 21, 24, 28, 29]
