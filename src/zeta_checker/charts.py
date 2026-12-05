@@ -483,3 +483,52 @@ def classno(rows, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def lowzeros(rows, edges, seen, path: Path) -> None:
+    from matplotlib.ticker import NullFormatter
+
+    from zeta_checker.lowzeros import FEJER2_FLAT, FEJER2_USP, W, extrapolate, means
+
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.4), dpi=150)
+    x = np.linspace(0, edges[-1], 600)
+    a1.stairs(seen, edges, color="0.35", lw=1, label=rf"{len(rows):,} characters $\chi_d$")
+    a1.plot(x, W(x), color="#1f5fa8", lw=1.2, label=r"USp: $1 - \sin(2\pi x)/2\pi x$")
+    a1.axhline(1, color="0.5", lw=0.9, ls="--", label="no repulsion")
+    a1.set_xlim(0, edges[-1])
+    a1.set_ylim(0, max(1.6, 1.08 * seen.max()))
+    a1.set_xlabel(r"unfolded height $x = \theta(\gamma)/\pi$")
+    a1.set_ylabel("zeros per character per unit x")
+    a1.set_title("Zeros repel x = 0; past it they sit between Gram points (integer x)")
+    a1.legend(loc="upper right", frameon=False, fontsize=8, ncol=3)
+    a1.grid(alpha=0.3)
+    lo = min(abs(r.d) for r in rows)
+    hi = max(abs(r.d) for r in rows) + 1
+    for sign, color, name in ((-1, "#c0392b", "d < 0"), (1, "#1f5fa8", "d > 0")):
+        pts = means(rows, lo, hi, sign)
+        xs, ys, es = ([p[i] for p in pts] for i in range(3))
+        a2.errorbar(xs, ys, es, color=color, marker="o", ms=3, lw=0, elinewidth=1, capsize=2)
+        A, B, eA = extrapolate(pts)
+        u = np.geomspace(xs[0], xs[-1], 100)
+        a2.plot(
+            u,
+            A + B / np.log(u),
+            color=color,
+            lw=1,
+            label=f"{name}: fit A + B/log|d|, A = {A:.3f} ± {eA:.3f}",
+        )
+    a2.axhline(FEJER2_USP, color="#1f5fa8", lw=0.9, ls=":", label=f"USp limit {FEJER2_USP:.4f}")
+    a2.axhline(FEJER2_FLAT, color="0.5", lw=0.9, ls="--", label=f"no repulsion {FEJER2_FLAT:.4f}")
+    a2.set_xscale("log")
+    a2.set_ylim(0, 0.95)
+    a2.set_xlim(0.9 * lo, 1.2 * hi)
+    a2.xaxis.set_minor_formatter(NullFormatter())
+    a2.set_xlabel("$|d|$ (dyadic bins)")
+    a2.set_ylabel(r"mean of $\sum_\gamma \phi(x_\gamma)$, $\phi = \mathrm{sinc}^4$")
+    a2.set_title("One-level density with a test function: the family average against the limits")
+    a2.legend(loc="upper right", frameon=False, fontsize=8, ncol=2)
+    a2.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)

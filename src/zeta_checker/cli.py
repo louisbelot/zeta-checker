@@ -38,6 +38,7 @@ from zeta_checker import (
     lake,
     lfunc,
     li,
+    lowzeros,
     manuscript,
     nicolas,
     pdftext,
@@ -1353,6 +1354,46 @@ def cmd_realzeros(args) -> int:
     return 1 if bad else 0
 
 
+def cmd_lowzeros(args) -> int:
+    start = time.perf_counter()
+    ds = [d for d in classno.fundamentals(args.max) if abs(d) >= args.min]
+    rows = list(lowzeros.sweep(ds, args.xmax, args.workers))
+    total = sum(len(r.x) for r in rows)
+    print(
+        f"{len(rows):,} real characters chi_d with {args.min:,} <= |d| <= {args.max:,}: "
+        f"{total:,} zeros with unfolded height x = theta(gamma)/pi below {args.xmax:g}"
+    )
+    print(
+        f"one-level density with phi = sinc^4: symplectic {lowzeros.FEJER2_USP:.4f}, "
+        f"no repulsion {lowzeros.FEJER2_FLAT:.4f}"
+    )
+    out, fits = [], []
+    for sign, name in ((-1, "d < 0"), (1, "d > 0")):
+        pts = lowzeros.means(rows, args.min, args.max + 1, sign)
+        for m, v, e, n in pts:
+            out.append((f"{m:,.0f}", name, n, f"{v:.4f} +- {e:.4f}"))
+        if len(pts) > 2:
+            fits.append((name, *lowzeros.extrapolate(pts)))
+    print(table(out, ["|d| (bin centre)", "sign", "characters", "mean of 2 sum phi(x)"]))
+    for name, A, B, eA in fits:
+        print(f"fit A + B/log|d| for {name}: A = {A:.4f} +- {eA:.4f}, B = {B:.3f}")
+    edges = np.linspace(0, args.xmax, int(10 * args.xmax) + 1)
+    x = np.concatenate([np.array(r.x) for r in rows])
+    seen = np.histogram(x, edges)[0] / len(rows) / np.diff(edges)
+    print(
+        f"density of unfolded zeros on [0, {edges[1]:g}): {seen[0]:.4f} "
+        f"(symplectic {lowzeros.expected(0, edges[1]):.4f}, flat 1); "
+        f"zeros per character below x = {args.xmax:g}: {total / len(rows):.3f}"
+    )
+    print(f"{time.perf_counter() - start:.0f} s on {args.workers} workers")
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.lowzeros(rows, edges, seen, args.chart)
+    dump(args.json, [asdict(r) for r in rows])
+    return 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1624,6 +1665,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_realzeros)
+
+    s = sub.add_parser("lowzeros", help="low-lying zeros of L(s, chi_d) against Katz-Sarnak")
+    s.add_argument("--min", type=int, default=1000, help="smallest |d|")
+    s.add_argument("--max", type=int, default=100_000, help="largest |d|")
+    s.add_argument("--xmax", type=float, default=lowzeros.XMAX)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_lowzeros)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
