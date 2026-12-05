@@ -1053,3 +1053,57 @@ Tests: 487 pass (new test_lfunc.py, test_race.py, a CLI test).
 Next: complex characters with root numbers (then every primitive character mod q ≤ 100),
 the Davenport-Heilbronn function as a planted failure for the certificate, a faster sieve
 for the mod 3 crossing at 608,981,813,029, and the mod 8 race with three characters.
+
+## 2026-12-05
+
+Complex Dirichlet characters, GRH to height 1000 for every primitive character with
+conductor at most 100, and the Davenport-Heilbronn function as a case the checker must
+refuse. New modules `chars`, `grh`, `argument` and `dh`, commands `grh` and `dh`.
+
+**Characters.** `(Z/qZ)^*` split into cyclic factors (primitive root per odd prime power,
+`-1` and `5` for `2^k`), characters as exponent vectors, phases as integers over the lcm of
+the factor orders. Primitivity is checked from the definition (χ trivial on
+`n ≡ 1 mod q/p` for some p), not from the exponents, so the construction and the test of
+it are independent. 1815 primitive characters for 3 ≤ q ≤ 100, 61 of them real.
+
+**lfunc.** The L-series code now lives on an `LSeries` mixin that takes complex
+coefficients and a phase φ = arg ε / 2. `Character(d)` keeps its API; `Periodic(q, a,
+values, phi)` is the general case. Real coefficients stay float, so the quadratic path is
+not slower. The count needs a constant c = (φ - arg L(1/2))/π with the argument followed
+along the real axis; the first version stepped σ from 8 to 0.5 on a fixed grid and hung
+inside `mpmath.dirichlet` at σ = 1 exactly (the pole cancels, mpmath does not know). Now 40
+points from σ = 4 with bisection where a step turns by more than 0.5 rad. 118 characters
+have c = ±1.
+
+Turing's certificate also requires excess ≥ 0 now. A negative excess says the bound allows
+fewer zeros than the scan already found; a test drops the zeta constant term and checks the
+certificate refuses.
+
+**The sweep.** 1669 s wall on 14 workers, 23,300 CPU s, 2,359,916 zeros, largest excess
+0.100. Two fixes came out of it. 53.23 has a zero at t = 0.0064289 (and 73.40 at
+0.0013492) below the old scan start of 0.02, and the certificate refused 53.23 with excess
+1.04: the scan now starts at 0. 95.3.5 has zeros at 357.546044 and 357.547383, too close
+for 256 subdivisions of their Gram block, and was refused with excess 2.07: the block
+search now goes to 65536. Refinement is 6 bisections per zero; at q = 97 that took the
+excess from 0.53 (scan only) to 0.09 for 6.8 s, against 13 s for 12 bisections.
+
+**Argument principle.** Interval Euler-Maclaurin for `ζ(s, a/q)` on a box of s, the same
+remainder bound as `enclose.zeta`. A contour segment is accepted when the enclosure of f
+over the whole segment misses 0 (so f stays in a half-plane and the argument change is the
+principal value between the ends), else it is halved. Tests: zeta zeros 1, 2 and 0 in
+boxes, -1 around the pole, refusal when the contour passes through 1/2 + 14.1347i, and
+`locate` boxing the first three zeta zeros.
+
+**Davenport-Heilbronn.** f is a `Periodic` with values (0, 1, κ, -κ, -1) mod 5, a = 1,
+φ = 0. Tests check it equals the χ, χ̄ combination and satisfies Λ(s) = Λ(1 - s). The
+Turing excess jumps by 2 at 85.7, 114.2, 166.5 and 176.7 and is 8.06 at t = 200. In the
+windows where it jumps, `locate` on 0.51 ≤ σ ≤ 2 finds exactly four zeros (862 s),
+Newton gives 0.808517 + 85.699348i, 0.650830 + 114.163343i, 0.574356 + 166.479306i,
+0.724258 + 176.702461i, each inside its box, and the mirrored boxes hold one zero each.
+The first matches Spira (1994).
+
+Tests: 563 pass (new test_chars, test_grh, test_argument, test_dh, two CLI tests).
+
+Next: the mod 3 race crossing at 608,981,813,029 with a faster sieve, the mod 8 race with
+three characters, and the class number formula for |d| ≤ 10^5. The argument principle
+could also run on the Turing windows of ζ as a second count.
