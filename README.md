@@ -1498,6 +1498,63 @@ certificate that anyone can rerun in half a minute. The smallest lower bound is 
 because pieces are halved until the bound turns positive; L itself stays above 0.0017 at
 σ = 1/2 across the range.
 
+## Low-lying zeros and the symplectic prediction
+
+Katz and Sarnak predict that the zeros of `L(s, χ_d)` nearest the central point, averaged
+over d, follow the eigenvalues of random symplectic matrices: in units of the mean spacing
+the density is `W(x) = 1 - sin(2πx)/2πx`, so zeros are pushed away from s = 1/2. Rubinstein
+(2001, arXiv:math/9907213) tested this numerically; `lowzeros` repeats the experiment for
+every fundamental 1,000 ≤ |d| ≤ 10^5.
+
+Euler-Maclaurin costs `O(q)` per point, too much for 60,000 characters. On the critical line
+the incomplete gamma series above becomes a Fourier integral of one function:
+
+```
+Λ(1/2 + it) = 2 Re ∫_0^∞ K(v) e^((1/2+a)v/2) e^(itv/2) dv,   K(v) = Σ χ(n) n^a exp(-π n² e^v / q)
+```
+
+K is sampled once at 400 Gauss-Legendre nodes (a sum over about 4√q terms), after which
+each value of `Λ(1/2 + it)` is a 400-term dot product. The tests check it against
+`|γ factor| · Z(t)` from `lfunc` to 1e-9 relative up to t = 11 (the error grows like
+`e^(πt/4)`, since Λ decays and the integrand does not) and the zeros against Turing-certified
+ones for d = -163 and 229. Zeros come from sign changes on a 0.01 grid refined by Brent's
+method; on the 1,820 discriminants with |d| ≥ 97,000 a 0.0025 grid finds no extra zeros, and
+a 0.05 grid missed 2 of 10,941. Each zero is unfolded as `x = θ(γ)/π`, the smooth part of
+the zero count, so the mean density is 1.
+
+```
+zeta-checker lowzeros --chart docs/lowzeros.png
+60,179 real characters chi_d with 1,000 <= |d| <= 100,000: 361,694 zeros with unfolded height x = theta(gamma)/pi below 6
+one-level density with phi = sinc^4: symplectic 0.2083, no repulsion 0.6667
+|d| (bin centre)  sign   characters  mean of 2 sum phi(x)
+1,414             d < 0         306  0.3762 +- 0.0268
+...
+80,000            d < 0       10927  0.3166 +- 0.0042
+1,414             d > 0         305  0.4219 +- 0.0287
+...
+80,000            d > 0       10946  0.3516 +- 0.0044
+fit A + B/log|d| for d < 0: A = 0.2159 +- 0.0270, B = 1.141
+fit A + B/log|d| for d > 0: A = 0.2108 +- 0.0288, B = 1.589
+density of unfolded zeros on [0, 0.1): 0.0419 (symplectic 0.0217, flat 1); zeros per character below x = 6: 6.010
+94 s on 14 workers
+```
+
+![Density of unfolded low zeros and the one-level density by |d|](docs/lowzeros.png)
+
+The histogram shows the repulsion at x = 0 and also something the limit law does not have:
+beyond the first zero, the density swings with period 1. Gram points are the integers in this
+unfolding, and at these conductors Gram's law holds most of the time: 83% of the intervals
+`[n, n + 1)`, 1 ≤ n ≤ 5, hold exactly one zero, so zeros pile up near the half-integers. Comparing bin by bin with W therefore says little. The fair comparison is a
+smooth test function. With `φ(x) = sinc⁴(x)` the limit is
+`∫ φ W = 2/3 - 11/24 = 5/24 = 0.2083`, against 2/3 with no repulsion. Its Fourier transform
+is supported in [-2, 2]; Özlük and Snyder proved the symplectic limit under GRH for support
+inside (-2, 2), so this test function sits at the edge of what is proved. The family averages sit
+at 0.32 to 0.42 and fall slowly with |d|, as lower-order terms of size 1/log|d| predict. A
+weighted fit `A + B/log|d|` over the dyadic bins gives A = 0.216 ± 0.027 for d < 0 and
+0.211 ± 0.029 for d > 0, both consistent with 5/24 and far from 2/3. The fit is an
+extrapolation from log|d| between 7.3 and 11.3, so the error bars matter more than the
+central values. Zeros above x = 6 are dropped, which changes the sum by less than 4e-5.
+
 ## Tests
 
 ```
