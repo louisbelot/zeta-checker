@@ -402,3 +402,38 @@ def race(q, a, b, x, e, pred, k, u, pdf, delta, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def dh(certs, control, heights, path: Path) -> None:
+    fig, ax = plt.subplots(figsize=(8, 4.4), dpi=150)
+    t = [c.t0 for c in certs]
+    ax.step(
+        t,
+        [c.excess for c in certs],
+        where="post",
+        color="#c0392b",
+        lw=1.2,
+        label="Davenport-Heilbronn $f(s)$",
+    )
+    ax.step(
+        [c.t0 for c in control],
+        [c.excess for c in control],
+        where="post",
+        color="#1f5fa8",
+        lw=1.2,
+        label=r"$L(s, \chi)$, $\chi$ mod 5 with $\chi(2) = i$",
+    )
+    for k, h in enumerate(heights):
+        ax.axvline(h, color="0.45", lw=0.8, ls="--", label="zero off the line" if k == 0 else None)
+    ax.axhline(1, color="0.1", lw=0.8)
+    ax.set_xlim(t[0], t[-1])
+    ax.set_ylim(-0.3, max(c.excess for c in certs) + 0.7)
+    ax.set_xlabel("$t_0$")
+    ax.set_ylabel("Turing excess")
+    ax.set_title("Turing's method certifies a count only while the excess stays below 1")
+    ax.legend(loc="upper left", frameon=False, fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
