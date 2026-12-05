@@ -268,3 +268,17 @@ def test_bias_command(tmp_path, capsys):
     assert 2.5e-7 < body["density"]["649"] < 2.7e-7
     assert body["decades"][-1]["pi"] == 9592
     assert png.exists()
+
+
+def test_race_command(tmp_path, capsys):
+    png, out = tmp_path / "race.png", tmp_path / "race.json"
+    args = ["race", "--mod", "4", "--height", "300", "--limit", "2e6", "--points", "200"]
+    assert main([*args, "--workers", "1", "--chart", str(png), "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "N(300) = 203 by Turing's method" in text
+    assert "delta(4;3,1) = 0.9959" in text
+    body = json.loads(out.read_text())
+    assert body["regions"][0] == [26861, 26863]
+    assert round(body["density"], 4) == 0.9959
+    assert len(body["explicit"]) == 3
+    assert png.exists()

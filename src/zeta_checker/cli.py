@@ -31,10 +31,12 @@ from zeta_checker import (
     imports,
     judge,
     lake,
+    lfunc,
     li,
     manuscript,
     nicolas,
     pdftext,
+    race,
     resgraph,
     riesz,
     sharp,
@@ -44,6 +46,8 @@ from zeta_checker import (
     zeros,
 )
 from zeta_checker.reference import REFERENCES
+
+RS_PUBLISHED = {3: "0.9990", 4: "0.9959"}
 
 
 def table(rows: list, headers: list[str]) -> str:
@@ -1093,6 +1097,95 @@ def cmd_bias(args) -> int:
     return 0
 
 
+def cmd_race(args) -> int:
+    q = args.mod
+    chi = lfunc.Character(-q)
+    a, b = 1, q - 1
+    t = time.perf_counter()
+    run, certs = lfunc.count_zeros(chi, args.height)
+    cert = certs[0]
+    k = cert.count
+    g = run.ordinates[:k]
+    w = run.hi[:k] - run.lo[:k]
+    print(
+        f"L(s, chi_{chi.d}): N({cert.t0:g}) = {k} by Turing's method, excess {cert.excess:.3f}, "
+        f"certified: {cert.certified}"
+    )
+    if not cert.certified:
+        return 1
+    print(
+        f"first zeros {', '.join(f'{x:.10f}' for x in g[:3])}; brackets at most {w.max():.1e} "
+        f"wide; {time.perf_counter() - t:.1f} s"
+    )
+    var = chi.variance()
+    law = bias.Law.of(g, var)
+    partial = var - law.tail
+    print(
+        f"sum over zeros of 1/|rho|^2: {partial:.6f} from {k} zeros, {var:.6f} from "
+        f"log(q/pi) + psi((1+a)/2) + 2 L'/L(1)"
+    )
+    delta = law.above(1.0)
+    print(
+        f"Rubinstein-Sarnak density delta({q};{b},{a}) = {delta:.6f} under GRH and LI "
+        f"(published {RS_PUBLISHED[q]})"
+    )
+
+    t = time.perf_counter()
+    limit = int(args.limit)
+    grid = np.unique(np.geomspace(1e3, limit, args.points).astype(np.int64))
+    checks = [race.gap_middle(10**j) for j in range(3, 6) if 10**j + 2000 <= limit]
+    rs = race.scan(q, a, b, limit, samples=[*grid, *checks], workers=args.workers)
+    print(f"\npi(x;{q},{a}) and pi(x;{q},{b}) to {limit:.3g} in {time.perf_counter() - t:.1f} s")
+    print(f"pi({limit:.3g};{q},{a}) = {rs.count_a:,}, pi({limit:.3g};{q},{b}) = {rs.count_b:,}")
+    print(f"{len(rs.regions)} regions where class {a} leads, covering {rs.below:,} integers")
+    if rs.regions:
+        rows = [(s, e - 1, n, size) for s, e, n, size in race.clusters(rs.regions)]
+        print("clusters (a region starting before twice the previous end joins it):")
+        print(table(rows, ["first x", "last x", "regions", "integers"]))
+        big = max(rs.regions, key=lambda r: r[1] - r[0])
+        print(f"longest region: {big[0]:,} to {big[1] - 1:,} ({big[1] - big[0]:,} integers)")
+    print(
+        f"ties on {rs.ties:,} integers; logarithmic share with class {b} ahead or level on "
+        f"[2, {limit:.3g}]: {rs.log_density:.6f}"
+    )
+    print(
+        f"E(x) = (pi(x;{q},{b}) - pi(x;{q},{a})) log x / sqrt x from x = {race.E_FROM}: "
+        f"max {rs.e_top[0]:.4f} at {rs.e_top[1]:,}, min {rs.e_bottom[0]:.4f} at {rs.e_bottom[1]:,}"
+    )
+
+    ks = [k // 4, k // 2, k]
+    rows = []
+    for x in checks:
+        exact = race.exact_Pi(x, -rs.samples[x], chi)
+        diffs = [float(race.explicit_Pi(x, g[:m], chi)[0]) - exact for m in ks]
+        rows.append((x, f"{exact:.4f}", *(f"{d:+.4f}" for d in diffs)))
+    print("\nPi(x, chi) = sum chi(p^k)/k against -sum li(x^rho) + log L(0, chi) + trivial zeros")
+    print("at the middle of the widest prime gap after 10^j; formula minus primes with m zeros")
+    print(table(rows, ["x", "Pi(x, chi)", *(f"m = {m}" for m in ks)]))
+
+    body = {
+        "certificate": asdict(cert),
+        "zeros": [[float(x), float(y)] for x, y in zip(run.lo[:k], run.hi[:k], strict=True)],
+        "variance": var,
+        "density": delta,
+        "regions": rs.regions,
+        "below": rs.below,
+        "log_density": rs.log_density,
+        "explicit": rows,
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        xs = np.array(sorted(x for x in rs.samples if x in set(grid.tolist())), dtype=float)
+        e = np.array([rs.samples[int(x)] for x in xs]) * np.log(xs) / np.sqrt(xs)
+        pred = -bias.zero_sum(np.log(xs), g)
+        u = np.linspace(-1.2, 3.2, 801)
+        charts.race(q, a, b, xs, e, pred, k, u, law.pdf(u, 1.0), delta, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1324,6 +1417,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_bias)
+
+    s = sub.add_parser("race", help="prime race mod 3 or 4 from the zeros of L(s, chi)")
+    s.add_argument("--mod", type=int, choices=(3, 4), default=4)
+    s.add_argument("--height", type=float, default=2000.0)
+    s.add_argument("--limit", type=float, default=1e9)
+    s.add_argument("--points", type=int, default=4000)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_race)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
