@@ -282,3 +282,26 @@ def test_race_command(tmp_path, capsys):
     assert round(body["density"], 4) == 0.9959
     assert len(body["explicit"]) == 3
     assert png.exists()
+
+
+def test_grh_command(tmp_path, capsys):
+    out = tmp_path / "grh.json"
+    assert main(["grh", "--qmax", "6", "--height", "60", "--workers", "1", "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "5 primitive characters with 3 <= q <= 6 (3 real, 2 complex), height 60" in text
+    assert "certified by Turing's method: 5" in text
+    rows = json.loads(out.read_text())
+    assert {r["label"] for r in rows} == {"3.1", "4.1", "5.1", "5.2", "5.3"}
+    assert all(r["certified"] for r in rows)
+
+
+def test_dh_command_below_the_first_pair(tmp_path, capsys):
+    png, out = tmp_path / "dh.png", tmp_path / "dh.json"
+    args = ["dh", "--height", "70", "--every", "5", "--chart", str(png), "--json", str(out)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "kappa = 0.284079043840412" in text
+    assert "0 zeros right of the line below 70" in text
+    assert "Turing deficit at 70: 0" in text
+    assert json.loads(out.read_text())["zeros"] == []
+    assert png.exists()
