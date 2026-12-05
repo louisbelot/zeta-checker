@@ -78,6 +78,8 @@ zeta-checker turing                     every zero to a height, counted and cert
 zeta-checker explicit                   von Mangoldt's explicit formulas for ψ and ψ1 from the zeros
 zeta-checker bias                       Chebyshev's bias, Riemann's formula for π, the Skewes crossing
 zeta-checker race                       prime races mod 3 and 4 from the zeros of L(s, χ)
+zeta-checker grh                        GRH to a height for every primitive character mod q ≤ 100
+zeta-checker dh                         Davenport-Heilbronn: the certificate fails, the zeros are boxed
 zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
 ```
 
@@ -1237,7 +1239,7 @@ signs, the bound on `∫ S`), so the same code certifies both. For Dirichlet L-f
 bound is Trudgian's (2011, Thm 3.3), `|∫_{t1}^{t2} S(t, χ) dt| ≤ 1.975 + 0.084 log(q t2/2π)`
 for `t2 > t1 > 50`, or Rumely's (1993) `1.8397 + 0.1242 log(q t2/2π)`, whichever is
 larger at that height. Below the first Gram point, where θ is not yet increasing, the scan
-samples Z every 0.02.
+samples Z every 0.02 from t = 0.
 
 ```
 zeta-checker race --mod 4 --height 5000 --limit 2e10
@@ -1314,6 +1316,106 @@ zeros at -1, -3, .... `L(0, χ) = -B_{1,χ} = -(1/q) Σ χ(a) a`, so 1/2 for `χ
 Leaving out `log L(0, χ)` shifts every row by log 2, which a test checks.
 
 ![The race mod 4 against the zero sum, and the Rubinstein-Sarnak law](docs/race.png)
+
+## Every primitive character mod q ≤ 100
+
+`chars.Dirichlet(q, exps)` is a Dirichlet character given by its exponents on the cyclic
+factors of `(Z/qZ)^*`: a primitive root for each odd prime power, and `-1` and `5` for
+`2^k`. Phases are kept as integers over a common denominator, so `χ(n) = 1` is an exact
+test, and conductor and primitivity are decided by brute force from the definition rather
+than from the construction. The tests check the counts against `φ(q)` and the
+multiplicative formula for the number of primitive characters, orthogonality, `|τ(χ)|² = q`,
+`τ(χ)τ(χ̄) = χ(-1) q`, and that the 61 real ones are exactly the Kronecker symbols already
+in `lfunc`.
+
+For a complex character `L(1/2 + it, χ)` is not real after the usual rotation. The root
+number `ε(χ) = τ(χ) / (i^a √q)` enters the functional equation
+`Λ(s, χ) = ε Λ(1 - s, χ̄)`, and `Z(t, χ) = ε^(-1/2) e^(iθ(t)) L(1/2 + it, χ)` is real. A test
+checks the functional equation with `mpmath.dirichlet` at 1e-12 for six characters, which
+pins down ε independently of the Gauss sum code. `lfunc.Periodic` carries `φ = arg ε / 2`
+and shifts θ by it, so Gram points, Z and Turing's method run unchanged.
+
+Two things were not obvious until the sweep ran.
+
+**The constant term.** The counting formula is `N(T, χ) = (θ(T) - φ)/π + c + S(T, χ)`
+with `c = (φ - arg L(1/2, χ))/π`, where `arg L(1/2, χ)` is followed continuously along the
+real axis from σ = 4. c is always an integer, and for real characters it is 0. For 118 of
+the 1815 characters it is ±1, because `arg L(1/2, χ)` lands past ±π/2, and with c fixed at
+0 their certificates would be off by one. `LSeries.offset` follows the argument on 40
+points with bisection wherever a step turns by more than 0.5. Turing's method now also
+refuses a negative excess: it means the bound says there are fewer zeros than the scan has
+already found, which only happens with a wrong constant.
+
+**Zeros the scan nearly missed.** `L(s, χ)` for 53.23 has a zero at height 0.0064289, and
+73.40 has one at 0.0013492. The scan started at t = 0.02, so the first run reported excess
+1.04 and refused 53.23. It now starts at t = 0. Separately, 95.3.5 has two zeros at
+357.546044 and 357.547383, 0.0013 apart, with |Z| at most 3.5e-6 between them. The Gram
+block search gave up at 256 subdivisions and the certificate came back with excess 2.07.
+The limit is now 65536, and only failing blocks ever go that deep.
+
+```
+zeta-checker grh --qmax 100 --height 1000 --workers 14
+1815 primitive characters with 3 <= q <= 100 (61 real, 1754 complex), height 1000
+certified by Turing's method: 1815; zeros on the line: 2,359,916
+largest excess 0.100 (89.73); |S(T)| at most 1.302
+lowest first zero in [0.0013, 0.0016] (73.40)
+smallest |L(1/2, chi)| = 0.000880 (73.40)
+1669 s on 14 workers
+```
+
+Each character is counted on `0 < t ≤ 1000`. Since `Z(-t, χ) = Z(t, χ̄)`, running both χ
+and χ̄ covers `|t| ≤ 1000`. That is GRH to height 1000 for every primitive character with
+conductor at most 100. Rumely (1993) went further (height 10,000 for q ≤ 13 and 2,500 for
+the other moduli he covered) and Platt (arXiv:1305.3087) much further, to q ≤ 400,000, so
+this is a small range rechecked by an independent implementation. The brackets are refined
+only 6 times per zero (the excess needs the upper ends of the brackets, not their
+digits), and the whole sweep is 23,300 CPU seconds.
+
+## Davenport-Heilbronn: a planted failure
+
+The Davenport-Heilbronn function
+`f(s) = 5^(-s) (ζ(s, 1/5) + κ ζ(s, 2/5) - κ ζ(s, 3/5) - ζ(s, 4/5))`, with
+`κ = (√(10 - 2√5) - 2)/(√5 - 1) = 0.284079...`, is the combination
+`((1 - iκ) L(s, χ) + (1 + iκ) L(s, χ̄))/2` for the character mod 5 with `χ(2) = i`. It
+satisfies the same kind of functional equation as an odd real character mod 5,
+`Λ(s) = Λ(1 - s)`, but has no Euler product and has zeros off the line. That makes it the
+right test for a checker: anything that certifies RH for ζ should refuse it.
+
+It does. `dh.series()` is just another `lfunc.Periodic`, and the Turing excess stays near
+0.05 until the scan nears 85.7, then jumps by 2 at each pair of zeros off the line (ρ and
+1 - ρ̄, so the line is two short each time). The control in the chart is `L(s, χ)` for the
+same character, which stays flat.
+
+![Turing excess for Davenport-Heilbronn and for L(s, χ) mod 5](docs/dh.png)
+
+The argument principle then locates the zeros. `argument.Series` evaluates any periodic
+Dirichlet series in mpmath interval arithmetic by Euler-Maclaurin on the Hurwitz zeta
+functions, with the remainder bound added as a box. Evaluated on a whole contour segment
+at once, it gives a rectangle that holds every value of f along that segment. If the
+rectangle misses 0, f stays in a half-plane there, so the change of argument along the
+segment is the principal value between its ends. Otherwise the segment is split. The
+winding number comes out as an interval that must contain exactly one integer.
+`argument.locate` splits boxes until each nonzero one is 0.02 wide, avoiding splits on
+which f vanishes (the critical line, for instance).
+
+```
+zeta-checker dh --height 200
+kappa = 0.284079043840412; |Lambda(s) - Lambda(1 - s)| = 2.9e-17 at s = 0.3 + 7.1i
+box [0.8010, 0.8127] x [85.6888, 85.7004] holds 1 zero; Newton: 0.808517 + 85.699348i (inside: True); mirror box holds 1
+box [0.6497, 0.6613] x [114.1584, 114.1720] holds 1 zero; Newton: 0.650830 + 114.163343i (inside: True); mirror box holds 1
+box [0.5682, 0.5798] x [166.4678, 166.4804] holds 1 zero; Newton: 0.574356 + 166.479306i (inside: True); mirror box holds 1
+box [0.7195, 0.7312] x [176.6922, 176.7046] holds 1 zero; Newton: 0.724258 + 176.702461i (inside: True); mirror box holds 1
+4 zeros right of the line below 200 by the argument principle (862 s); Turing deficit at 200: 8
+```
+
+The search covers `0.51 ≤ σ ≤ 2` (f has no zeros past 2, since there
+`|f - 1| ≤ ζ(2) - 1 < 1`) in the height windows where the excess jumps. The first box
+matches Spira's 0.808517 + 85.699348i, which a 2015 note and a 2025 preprint have
+questioned. With
+interval arithmetic, each zero is enclosed in a box of side 0.012 and so is its mirror
+`1 - σ + it`. The bound on `∫ S` used for f is the one proved for Dirichlet L-functions,
+whose proof needs the Euler product, so the certificate proves nothing about f. The point is only that the certificate refuses and the four
+pairs it misses are exactly the ones the argument principle finds.
 
 ## Tests
 
