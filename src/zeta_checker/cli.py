@@ -16,17 +16,21 @@ import numpy as np
 
 from zeta_checker import (
     archive,
+    argument,
     audit,
     bias,
     bounds,
+    chars,
     colossal,
     criteria,
     debruijn,
     declgraph,
+    dh,
     enclose,
     explicit,
     fetch,
     forms,
+    grh,
     hatches,
     imports,
     judge,
@@ -1186,6 +1190,86 @@ def cmd_race(args) -> int:
     return 0
 
 
+def cmd_grh(args) -> int:
+    start = time.perf_counter()
+    rows = []
+    for c in grh.sweep(args.qmax, args.height, args.workers, args.qmin):
+        rows.append(c)
+        if not c.certified:
+            print(f"{c.label}: N = {c.count}, excess {c.excess:.3f}, not certified")
+    bad = [c for c in rows if not c.certified]
+    zeros_total = sum(c.count for c in rows)
+    low = min(rows, key=lambda c: c.first[1])
+    central = min(rows, key=lambda c: c.central)
+    worst = max(rows, key=lambda c: c.excess)
+    real = sum(c.order <= 2 for c in rows)
+    print(
+        f"{len(rows)} primitive characters with {args.qmin} <= q <= {args.qmax} "
+        f"({real} real, {len(rows) - real} complex), height {args.height:g}"
+    )
+    print(
+        f"certified by Turing's method: {len(rows) - len(bad)}; zeros on the line: {zeros_total:,}"
+    )
+    print(
+        f"largest excess {worst.excess:.3f} ({worst.label}); "
+        f"|S(T)| at most {max(abs(c.S) for c in rows):.3f}"
+    )
+    print(f"lowest first zero in [{low.first[0]:.4f}, {low.first[1]:.4f}] ({low.label})")
+    print(f"smallest |L(1/2, chi)| = {central.central:.6f} ({central.label})")
+    print(f"{time.perf_counter() - start:.0f} s on {args.workers} workers")
+    dump(args.json, [c.row() for c in rows])
+    return 1 if bad else 0
+
+
+def cmd_dh(args) -> int:
+    f, enc = dh.series(), dh.enclosure()
+    s = mpmath.mpc(0.3, 7.1)
+    gap = abs(dh.completed(s) - dh.completed(1 - s))
+    print(
+        f"kappa = {dh.KAPPA:.15f}; |Lambda(s) - Lambda(1 - s)| = {float(gap):.1e} at s = 0.3 + 7.1i"
+    )
+    _, certs = lfunc.count_zeros(f, args.height, every=args.every)
+    print(
+        table([[f"{c.t0:.2f}", c.count, f"{c.excess:.3f}"] for c in certs], ["t0", "N", "excess"])
+    )
+    start = time.perf_counter()
+    found = []
+    for lo, hi in dh.windows(certs):
+        for b in argument.locate(enc, 0.5 + args.gap, 2.0, lo, hi, args.size):
+            z = dh.refine(b.center)
+            inside = b.x0 < z.real < b.x1 and b.y0 < z.imag < b.y1
+            m = dh.mirror(z)
+            r = args.size / 2
+            twin = argument.winding(enc, m.real - r, m.real + r, m.imag - r, m.imag + r).count
+            found.append(
+                {
+                    "box": [b.x0, b.x1, b.y0, b.y1],
+                    "count": b.count,
+                    "zero": [z.real, z.imag],
+                    "inside": inside,
+                    "mirror_count": twin,
+                }
+            )
+            print(
+                f"box [{b.x0:.4f}, {b.x1:.4f}] x [{b.y0:.4f}, {b.y1:.4f}] holds {b.count} zero; "
+                f"Newton: {z.real:.6f} + {z.imag:.6f}i (inside: {inside}); mirror box holds {twin}"
+            )
+    deficit = math.floor(certs[-1].excess)
+    print(
+        f"{len(found)} zeros right of the line below {args.height:g} by the argument principle "
+        f"({time.perf_counter() - start:.0f} s); Turing deficit at {certs[-1].t0:g}: {deficit}"
+    )
+    dump(args.json, {"kappa": dh.KAPPA, "certificates": [asdict(c) for c in certs], "zeros": found})
+    if args.chart:
+        from zeta_checker import charts
+
+        control = next(c for c in chars.primitive(5) if c(2) == 1j).series()
+        _, ctrl = lfunc.count_zeros(control, args.height, every=args.every)
+        charts.dh(certs, ctrl, [z["zero"][1] for z in found], args.chart)
+        print(f"wrote {args.chart}")
+    return 0 if 2 * len(found) == deficit and all(z["inside"] for z in found) else 1
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1427,6 +1511,23 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_race)
+
+    s = sub.add_parser("grh", help="GRH to a height for every primitive character mod q")
+    s.add_argument("--qmin", type=int, default=3)
+    s.add_argument("--qmax", type=int, default=100)
+    s.add_argument("--height", type=float, default=1000.0)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_grh)
+
+    s = sub.add_parser("dh", help="Davenport-Heilbronn: Turing's method fails, zeros located")
+    s.add_argument("--height", type=float, default=200.0)
+    s.add_argument("--every", type=float, default=1.0)
+    s.add_argument("--gap", type=float, default=0.01, help="distance kept from the line")
+    s.add_argument("--size", type=float, default=0.02)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_dh)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
