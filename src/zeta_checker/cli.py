@@ -21,6 +21,7 @@ from zeta_checker import (
     bias,
     bounds,
     chars,
+    classno,
     colossal,
     criteria,
     debruijn,
@@ -1270,6 +1271,63 @@ def cmd_dh(args) -> int:
     return 0 if 2 * len(found) == deficit and all(z["inside"] for z in found) else 1
 
 
+def cmd_classno(args) -> int:
+    start = time.perf_counter()
+    rows = list(classno.sweep(args.max, args.workers))
+    bad = [c for c in rows if not c.ok]
+    neg = [c for c in rows if c.d < 0]
+    pos = [c for c in rows if c.d > 0]
+    print(
+        f"{len(rows):,} fundamental discriminants with |d| <= {args.max:,} "
+        f"({len(neg):,} negative, {len(pos):,} positive)"
+    )
+    print(
+        f"h from reduced forms equals the analytic formula within its bound: "
+        f"{len(rows) - len(bad):,}"
+    )
+    for c in bad:
+        print(f"  d = {c.d}: h = {c.h}, formula {c.analytic:.9f} +- {c.bound:.1e}")
+    worst = max(rows, key=lambda c: abs(c.analytic - c.h))
+    print(
+        f"largest |formula - h| = {abs(worst.analytic - worst.h):.2e} "
+        f"(d = {worst.d}, h = {worst.h}); "
+        f"largest bound {max(c.bound for c in rows):.2e}"
+    )
+    gap = max(rows, key=lambda c: abs(c.L1 - c.smooth))
+    print(
+        f"L(1, chi_d) by Euler-Maclaurin against the incomplete gamma series: "
+        f"largest gap {abs(gap.L1 - gap.smooth):.2e} (d = {gap.d})"
+    )
+    minus = sum(c.norm == -1 for c in pos)
+    print(
+        f"real fields: unit of norm -1 for {minus:,} of {len(pos):,}; "
+        f"h = 1 for {sum(c.h == 1 for c in pos):,}; "
+        f"narrow class number twice h for {sum(c.narrow == 2 * c.h for c in pos):,}"
+    )
+    top = max(neg, key=lambda c: c.h)
+    print(f"largest class numbers: h({top.d}) = {top.h}", end="")
+    if pos:
+        top = max(pos, key=lambda c: c.h)
+        print(f", h({top.d}) = {top.h} with R = {top.R:.4f}", end="")
+    print()
+    found = classno.counts(rows)
+    ref = {h: n for h, (n, d) in classno.WATKINS.items() if d <= args.max}
+    off = {h: (found.get(h, 0), n) for h, n in ref.items() if found.get(h, 0) != n}
+    print(
+        f"Watkins (2004) Table 4, h with every field inside the range: "
+        f"{len(ref) - len(off)} of {len(ref)} counts agree"
+    )
+    for h, (got, want) in off.items():
+        print(f"  h = {h}: {got} found, {want} published")
+    print(f"{time.perf_counter() - start:.0f} s on {args.workers} workers")
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.classno(rows, args.chart)
+    dump(args.json, [c.row() for c in rows])
+    return 1 if bad or off else 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1528,6 +1586,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_dh)
+
+    s = sub.add_parser("classno", help="class number formula against reduced binary forms")
+    s.add_argument("--max", type=int, default=100_000, help="largest |d|")
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--json", type=Path)
+    s.add_argument("--chart", type=Path)
+    s.set_defaults(run=cmd_classno)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
