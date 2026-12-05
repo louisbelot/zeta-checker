@@ -2,8 +2,17 @@ import math
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 
-from zeta_checker import bounds, race
+from zeta_checker import bounds, lfunc, race
+from zeta_checker.lfunc import Character
+
+
+@pytest.fixture(scope="module")
+def zeros4():
+    c = Character(-4)
+    run, certs = lfunc.count_zeros(c, 1000.0)
+    return c, run.ordinates[: certs[0].count]
 
 
 def brute(q, a, b, limit):
@@ -58,3 +67,37 @@ def test_leech_and_the_first_clusters():
     assert r.regions[0] == (26861, 26863)
     assert [c[0] for c in race.clusters(r.regions)] == [26861, 616841, 12306137]
     assert race.scan(3, 1, 2, 20_000_000).regions == []
+
+
+def test_exact_Pi_is_the_prime_power_sum():
+    c = Character(-3)
+    x = 5000
+    p = [int(q) for q in bounds.primes_upto(x)]
+    ref = sum(int(c(q)) ** k / k for q in p for k in range(1, 14) if q**k <= x)
+    r = race.scan(3, 1, 2, x)
+    assert race.exact_Pi(x, r.count_a - r.count_b, c) == pytest.approx(ref, abs=1e-12)
+
+
+def test_trivial_zero_term_is_the_integral():
+    for x in (2.5, 10.0, 1000.0):
+        ref = quad(lambda t: 1 / ((t * t - 1) * math.log(t)), x, np.inf, limit=200)[0]
+        assert race.trivial(x) == pytest.approx(ref, rel=1e-7)
+
+
+def test_explicit_formula_inside_prime_gaps(zeros4):
+    c, g = zeros4
+    for x0, tol in ((1000, 0.05), (10_000, 0.35)):
+        x = race.gap_middle(x0)
+        r = race.scan(4, 1, 3, x)
+        exact = race.exact_Pi(x, r.count_a - r.count_b, c)
+        assert float(race.explicit_Pi(x, g, c)[0]) == pytest.approx(exact, abs=tol)
+    assert race.gap_middle(1000) == 1344
+
+
+def test_explicit_formula_needs_the_constant(zeros4):
+    c, g = zeros4
+    x = race.gap_middle(1000)
+    r = race.scan(4, 1, 3, x)
+    exact = race.exact_Pi(x, r.count_a - r.count_b, c)
+    off = float(race.explicit_Pi(x, g, c)[0]) - math.log(float(c.L0())) - exact
+    assert abs(off) > 0.5
