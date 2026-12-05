@@ -229,17 +229,20 @@ def refine(run: Run, iters: int = 48, width: float = 1e-10, fam: Family = ZETA) 
             if lo[k] < a and b < hi[k] and list(signs([a, b])) == [left[k], -left[k]]:
                 lo[k], hi[k] = a, b
     live = hi - lo > width
+    frac = np.full(len(lo), 0.5)
     for _ in range(iters):
         if not live.any():
             break
         i = np.flatnonzero(live)
-        mid = (lo[i] + hi[i]) / 2
+        mid = lo[i] + frac[i] * (hi[i] - lo[i])
         s = signs(mid)
         same = s == left[i]
         lo[i[same]] = mid[same]
         other = (s != 0) & ~same
         hi[i[other]] = mid[other]
-        live[i[s == 0]] = False
+        unsure = s == 0
+        live[i[unsure & (frac[i] != 0.5)]] = False
+        frac[i] = np.where(unsure, 1 / 3, 0.5)
         live[i] &= (hi[i] - lo[i]) > width
     run.lo, run.hi = lo, hi
 
