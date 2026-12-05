@@ -334,8 +334,8 @@ def test_lowzeros_command(tmp_path, capsys):
     args = ["lowzeros", "--min", "400", "--max", "2000", "--workers", "1"]
     assert main([*args, "--chart", str(png), "--json", str(out)]) == 0
     text = capsys.readouterr().out
-    assert "976 real characters chi_d with 400 <= |d| <= 2,000: 5,855 zeros" in text
+    assert "976 real characters chi_d with 400 <= |d| <= 2,000: 5,834 zeros" in text
     assert "fit A + B/log|d| for d > 0" in text
     rows = json.loads(out.read_text())
-    assert len(rows) == 976 and all(0 < r["x"][0] and r["x"] == sorted(r["x"]) for r in rows)
+    assert len(rows) == 976 and all(0 < r["x"][0] and r["x"][-1] < 6 and r["x"] == sorted(r["x"]) for r in rows)
     assert png.exists()
