@@ -140,3 +140,9 @@ def test_variance_closed_form_and_zero_sum(chi4):
     tail = (math.log(c.q * T / (2 * math.pi)) + 1) / (math.pi * T)
     assert partial < c.variance()
     assert c.variance() - partial == pytest.approx(tail, rel=0.1)
+
+
+def test_wrong_root_number_is_caught():
+    values = np.array([0, 1, 1j, -1j, -1])
+    with pytest.raises(ValueError, match="not real"):
+        _ = lfunc.Periodic(5, 1, values, 0.0).offset
