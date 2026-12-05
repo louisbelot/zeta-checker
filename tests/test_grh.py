@@ -37,3 +37,12 @@ def test_sweep_serial_and_parallel_agree():
     by = {c.label: c for c in one}
     for chi in (c for q in range(3, 9) for c in chars.primitive(q) if not c.real):
         assert by[chi.label].central == pytest.approx(by[chi.conj.label].central)
+
+
+def test_close_pair_needs_fine_splitting():
+    chi = next(c for c in chars.primitive(95) if c.label == "95.3.5")
+    c = grh.check(chi, 360.0)
+    assert c.certified
+    L = chi.series()
+    a, b = (float(mpmath.findroot(L.mp_Z, x)) for x in (357.5462, 357.5472))
+    assert 0 < b - a < 2e-3

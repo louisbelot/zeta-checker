@@ -187,7 +187,9 @@ def _block(g: np.ndarray, sg: np.ndarray, a: int, b: int, max_split: int, sign: 
         m *= 2
 
 
-def gram_scan(T: float, extra: int = 64, max_split: int = 256, at=(), fam: Family = ZETA) -> Run:
+def gram_scan(
+    T: float, extra: int = 64, max_split: int = 1 << 16, at=(), fam: Family = ZETA
+) -> Run:
     top = int(math.ceil(float(fam.theta(T)) / math.pi)) + extra
     n = np.arange(fam.first, top + 1)
     g = fam.gram(n)
