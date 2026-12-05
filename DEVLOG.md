@@ -984,3 +984,72 @@ failing a case.
 Next: the universe-polymorphic restatement from the planted list; export and replay
 costs per solution (lean4export size and constant count against the closure); the
 mod 4 prime race from the zeros of L(s, χ_4); a browser view of a results graph.
+
+## 2026-12-04, evening
+
+Dirichlet L-functions and the prime races mod 4 and mod 3. New `lfunc` and `race`
+modules and a `race` command; `turing` is now generic so the same Gram-block scan and
+Turing certificate run on any Z-function.
+
+**Z(t, χ).** Real primitive characters only, as Kronecker symbols of fundamental
+discriminants: they have root number 1, so `Z = e^(iθ) L(1/2 + it)` needs no rotation.
+L comes from `q^(-s) Σ_a χ(a) ζ(s, a/q)` with Euler-Maclaurin on each Hurwitz tail. The
+cut-off is `M = ceil((|s| + 48)/π) + 2` periods so the 24 Bernoulli terms shrink by at
+least 4x each; Backlund's bound `|s + 2p + 1|/(σ + 2p + 1)` times the first omitted term
+covers the truncation, and a rounding bound covers `t log n` in the phases plus the
+summation. θ uses scipy's complex `loggamma`, whose analytic branch keeps `Im` continuous;
+its error is not proved, so Z carries an allowance of 8 ulps of `|log Γ|` for it.
+Against mpmath at 30 digits the error is at most 7e-13 and the bound 1.5e-11 to 3e-10.
+`Z` for χ_{-4} is 0.3 s per 10,000 points at t ≤ 2000.
+
+`N(T, χ) = θ(T, χ)/π + S(T, χ)` with no constant: no pole, and θ(0) = 0. The asymptotic
+`(T/2π) log(qT/2πe) + (2a - 1)/8` agrees with Davenport. θ dips below zero for small t
+(for q = 4 it turns at t = 1.564), so Gram points start at the first n above that minimum,
+and the scan samples Z every 0.02 below the first one.
+
+**Turing for L.** The bound on `∫ S(t, χ)` is Trudgian 2011, Theorem 3.3:
+`1.975 + 0.084 log(q t2/2π)` for `t2 > t1 > 50`. The arXiv PDF was read with pdftotext
+and pypdf. The code takes the larger of that and Rumely's `1.8397 + 0.1242 log(qt/2π)` at
+each t, which costs nothing at these heights. Bennett, Martin, O'Bryant and Rechnitzer
+point out problems in a different Trudgian paper (the N(T, χ) bounds of arXiv:1206.1844),
+not in this one. Results at T = 1000: every one of eight characters certified, excess
+0.035 to 0.058. At T = 5000, χ_{-4} has 5,623 zeros and χ_{-3} 5,393.
+
+`turing.refine` stopped bisecting a bracket when a midpoint landed within the error bound
+of a zero; one χ_5 bracket stayed 7e-7 wide that way. It now retries at a third of the
+interval once before giving up, and every bracket closes to under 1e-9.
+
+**The race.** Same two-pass parallel pattern as `sharp`: pass one sums the steps per 4M
+segment, pass two walks each segment from its start value. Regions, ties, log measure,
+extremes of Δ and of E, and samples are all compared with a brute-force loop for three
+races, serial and parallel, with odd segment sizes. The first version took the extremes of
+E at the left end of each constant piece only; that is right for max E but wrong for
+min E when Δ > 0 (mod 3), and the brute-force test caught it. Both ends now.
+
+To 2·10^10 mod 4: 6,653 regions in six clusters starting at 26861 (Leech), 616841,
+12306137, 951784481, 6309280709 and 18465126293. The longest region runs from
+18,536,693,261 to 18,953,583,238, the stretch of "410,000,000 consecutive integers"
+Bays and Hudson report in 1978. 26.5 s on 16 workers. Mod 3: no region to 2·10^10. Segments
+of 16M and 32M were slower (75 s and 125 s for 2·10^10, measured while the test suite was
+running), so the mod 3 crossing at 6.09·10^11 needs a faster sieve, not bigger segments.
+
+**Rubinstein-Sarnak.** `bias.Law` now takes the total variance, and the total for χ comes
+from `Λ'/Λ(1)`: `log(q/π) + ψ((1+a)/2) + 2L'/L(1, χ)`, using `Σ_ρ 1/(ρ(1-ρ)) = -2B(χ)`
+and `Λ'/Λ(0) = B(χ) = -Λ'/Λ(1)`. For χ_{-4} this gives 0.155568, equal to the closed
+form from `L'(1, χ_{-4})` to 1e-12. δ(4;3,1) =
+0.995928 and δ(3;2,1) = 0.999063, against Rubinstein and Sarnak's 0.9959 and 0.9990.
+`Law.pdf` inverts the characteristic function for the chart; its mass, mean and variance
+are tested.
+
+**Explicit formula for Π(x, χ).** `-Σ li(x^ρ) + log L(0, χ) + Σ_m E1((2m-1) log x)`,
+the last being the trivial zeros at negative odd integers. My first table used
+`x = 10^j + 2` and showed misses of 11 to 32 at 10^7 that did not shrink cleanly with
+more zeros. 100003 is prime, so 100002 sits on a jump, and the truncated sum spreads each
+jump over about x/T. In the middle of the widest gap after 10^3 the error is 0.02 or less
+for 1,405 to 5,623 zeros. Dropping `log L(0, χ)` moves the result by log 2.
+
+Tests: 487 pass (new test_lfunc.py, test_race.py, a CLI test).
+
+Next: complex characters with root numbers (then every primitive character mod q ≤ 100),
+the Davenport-Heilbronn function as a planted failure for the certificate, a faster sieve
+for the mod 3 crossing at 608,981,813,029, and the mod 8 race with three characters.
