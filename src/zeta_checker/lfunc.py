@@ -18,6 +18,11 @@ TURING_FROM = 50.0
 TERMS = 24
 CHUNK = 256
 HEAD_STEP = 0.02
+OFFSET_FROM = 4.0
+OFFSET_STEPS = 40
+OFFSET_TURN = 0.5
+OFFSET_MIN = 1e-6
+MP_DPS = 20
 
 
 def jacobi(a: int, m: int) -> int:
@@ -66,35 +71,16 @@ def _bernoulli() -> np.ndarray:
     )
 
 
-@dataclass(frozen=True)
-class Character:
-    d: int
-
-    def __post_init__(self) -> None:
-        if not fundamental(self.d):
-            raise ValueError(f"{self.d} is not a fundamental discriminant")
-
-    @property
-    def q(self) -> int:
-        return abs(self.d)
-
-    @property
-    def a(self) -> int:
-        return int(self.d < 0)
-
-    @cached_property
-    def values(self) -> np.ndarray:
-        return np.array([kronecker(self.d, n) for n in range(self.q)])
+class LSeries:
+    phi = 0.0
 
     def __call__(self, n) -> np.ndarray:
         return self.values[np.asarray(n) % self.q]
 
-    def L0(self) -> Fraction:
-        return -sum(Fraction(int(c) * k, self.q) for k, c in enumerate(self.values))
-
     def theta(self, t) -> np.ndarray:
         t = np.asarray(t, dtype=float)
-        return t / 2 * math.log(self.q / math.pi) + loggamma((0.5 + self.a + 1j * t) / 2).imag
+        lg = loggamma((0.5 + self.a + 1j * t) / 2).imag
+        return t / 2 * math.log(self.q / math.pi) + lg - self.phi
 
     def dtheta(self, t) -> np.ndarray:
         t = np.asarray(t, dtype=float)
@@ -146,7 +132,7 @@ class Character:
         n = np.arange(1, q * M + 1)
         c = self(n)
         live = c != 0
-        n, c = n[live], c[live].astype(float)
+        n, c = n[live], c[live].astype(np.result_type(c.dtype, float))
         logn = np.log(n)
         w = c * n**-0.5
         direct = np.exp(-1j * np.outer(t, logn)) @ w
@@ -154,7 +140,7 @@ class Character:
         rnd = EPS * ((2 * np.abs(t)[:, None] * logn + 4 + len(n)) @ mags)
         res = np.flatnonzero(self.values)
         u = M + res / q
-        cu = self.values[res].astype(float)
+        cu = self.values[res].astype(np.result_type(self.values.dtype, float))
         logu = np.log(u)
         power = np.exp(-s * logu) * q**-s
         tail = (power * u * cu / (s - 1) + power * cu / 2).sum(axis=1)
@@ -175,7 +161,7 @@ class Character:
         t = np.atleast_1d(np.asarray(t, dtype=float))
         val, err = self.L(t)
         lg = loggamma((0.5 + self.a + 1j * t) / 2)
-        th = t / 2 * math.log(self.q / math.pi) + lg.imag
+        th = t / 2 * math.log(self.q / math.pi) + lg.imag - self.phi
         dth = 8 * EPS * (np.abs(lg) + np.abs(t) * math.log(self.q))
         z = (np.exp(1j * th) * val).real
         return z, err + np.abs(val) * (dth + 4 * EPS)
@@ -191,23 +177,85 @@ class Character:
     @property
     def family(self) -> turing.Family:
         return turing.Family(
-            self.theta, self.gram, self.signs, self.bound, TURING_FROM, 0, self.first
+            self.theta, self.gram, self.signs, self.bound, TURING_FROM, self.offset, self.first
         )
+
+    @cached_property
+    def offset(self) -> int:
+        with mpmath.workdps(MP_DPS):
+            arg = self._real_arg()
+        c = (self.phi - arg) / math.pi
+        if abs(c - round(c)) > 1e-6:
+            raise ValueError(f"Z(0) is not real: offset {c}")
+        return round(c)
+
+    def _real_arg(self) -> float:
+        def at(x: float) -> complex:
+            return complex(self.mp_L(mpmath.mpf(1.0 + 1e-9 if x == 1.0 else x)))
+
+        xs = np.linspace(OFFSET_FROM, 0.5, OFFSET_STEPS)
+        v = [at(x) for x in xs]
+        total = float(np.angle(v[0]))
+        stack = [(xs[i], xs[i + 1], v[i], v[i + 1]) for i in reversed(range(len(xs) - 1))]
+        while stack:
+            a, b, fa, fb = stack.pop()
+            step = float(np.angle(fb / fa))
+            if abs(step) <= OFFSET_TURN:
+                total += step
+            elif a - b < OFFSET_MIN:
+                raise ValueError(f"L(sigma) too close to 0 near sigma = {b}")
+            else:
+                m = (a + b) / 2
+                fm = at(m)
+                stack += [(m, b, fm, fb), (a, m, fa, fm)]
+        return total
 
     def mp_Z(self, t: float) -> float:
         s = mpmath.mpc(0.5, t)
         g = mpmath.loggamma((s + self.a) / 2)
-        th = t / 2 * mpmath.log(mpmath.mpf(self.q) / mpmath.pi) + g.imag
+        th = t / 2 * mpmath.log(mpmath.mpf(self.q) / mpmath.pi) + g.imag - self.phi
         return float(mpmath.re(mpmath.expj(th) * self.mp_L(s)))
 
     def mp_L(self, s, derivative: int = 0) -> mpmath.mpc:
-        return mpmath.dirichlet(s, [int(v) for v in self.values], derivative)
+        return mpmath.dirichlet(s, [v.item() for v in self.values], derivative)
+
+
+@dataclass(frozen=True)
+class Character(LSeries):
+    d: int
+
+    def __post_init__(self) -> None:
+        if not fundamental(self.d):
+            raise ValueError(f"{self.d} is not a fundamental discriminant")
+
+    @property
+    def q(self) -> int:
+        return abs(self.d)
+
+    @property
+    def a(self) -> int:
+        return int(self.d < 0)
+
+    @cached_property
+    def values(self) -> np.ndarray:
+        return np.array([kronecker(self.d, n) for n in range(self.q)])
+
+    def L0(self) -> Fraction:
+        return -sum(Fraction(int(c) * k, self.q) for k, c in enumerate(self.values))
 
     def variance(self) -> float:
         logd = float(self.mp_L(1, 1) / self.mp_L(1))
         return math.log(self.q / math.pi) + float(psi((1 + self.a) / 2)) + 2 * logd
 
 
-def count_zeros(chi: Character, T: float, every: float | None = None):
-    head = np.arange(HEAD_STEP, float(chi.gram(chi.first)), HEAD_STEP)
-    return turing.count_zeros(T, every, chi.family, at=head)
+@dataclass(frozen=True, eq=False)
+class Periodic(LSeries):
+    q: int
+    a: int
+    values: np.ndarray
+    phi: float = 0.0
+
+
+def count_zeros(chi: LSeries, T: float, every: float | None = None, iters: int = 48):
+    head = np.arange(0.0, float(chi.gram(chi.first)), HEAD_STEP)
+    return turing.count_zeros(T, every, chi.family, at=head, iters=iters)
