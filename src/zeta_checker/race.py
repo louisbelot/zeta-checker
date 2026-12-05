@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 import numpy as np
+from scipy.special import exp1, expi
 
 from zeta_checker import bounds
+from zeta_checker.lfunc import Character
 
 SEG = 1 << 22
 E_FROM = 8
@@ -137,6 +139,30 @@ def scan(q: int, a: int, b: int, limit: int, samples=(), seg: int = SEG, workers
         min((pc.e_bottom for pc in pieces), key=lambda t: t[0]),
         {k: v for pc in pieces for k, v in pc.samples.items()},
     )
+
+
+def trivial(x) -> np.ndarray:
+    u = np.log(np.asarray(x, dtype=float))
+    return sum(exp1((2 * m - 1) * u) for m in range(1, 40))
+
+
+def explicit_Pi(x, gammas, chi: Character) -> np.ndarray:
+    x = np.atleast_1d(np.asarray(x, dtype=float))
+    rho = 0.5 + 1j * np.asarray(gammas, dtype=float)
+    lx = np.log(x)
+    zs = np.array([2 * expi(rho * u).real.sum() for u in lx])
+    return -zs + math.log(float(chi.L0())) + trivial(x)
+
+
+def exact_Pi(x: int, chi_sum: int, chi: Character) -> float:
+    total = float(chi_sum)
+    k = 2
+    while 2**k <= x:
+        p = bounds.primes_upto(int(round(x ** (1 / k))) + 1)
+        p = p[p**k <= x]
+        total += float(np.sum(chi(p).astype(float) ** k)) / k
+        k += 1
+    return total
 
 
 def gap_middle(x0: int, span: int = 2000) -> int:
