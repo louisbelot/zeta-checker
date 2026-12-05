@@ -42,6 +42,7 @@ from zeta_checker import (
     nicolas,
     pdftext,
     race,
+    realzeros,
     resgraph,
     riesz,
     sharp,
@@ -1328,6 +1329,30 @@ def cmd_classno(args) -> int:
     return 1 if bad or off else 0
 
 
+def cmd_realzeros(args) -> int:
+    start = time.perf_counter()
+    rows = list(realzeros.sweep(classno.fundamentals(args.max), args.workers))
+    bad = [c for c in rows if not c.certified]
+    print(
+        f"{len(rows):,} real primitive characters chi_d with |d| <= {args.max:,}: "
+        f"L(sigma, chi_d) > 0 on [1/2, 1] certified for {len(rows) - len(bad):,}, "
+        f"so no real zeros in (0, 1)"
+    )
+    for c in bad:
+        print(f"  d = {c.d}: not certified")
+    low = min(rows, key=lambda c: c.margin)
+    half = min(rows, key=lambda c: c.half)
+    print(f"smallest certified lower bound for L on [1/2, 1]: {low.margin:.6f} (d = {low.d})")
+    print(f"smallest L(1/2, chi_d) = {half.half:.6f} (d = {half.d})")
+    print(
+        f"intervals per character: at most {max(c.intervals for c in rows)}; "
+        f"evaluation points {sum(c.evals for c in rows):,}"
+    )
+    print(f"{time.perf_counter() - start:.1f} s on {args.workers} workers")
+    dump(args.json, [c.row() for c in rows])
+    return 1 if bad else 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1593,6 +1618,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", type=Path)
     s.add_argument("--chart", type=Path)
     s.set_defaults(run=cmd_classno)
+
+    s = sub.add_parser("realzeros", help="no real zeros of L(s, chi_d) in (0, 1), certified")
+    s.add_argument("--max", type=int, default=100_000, help="largest |d|")
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_realzeros)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)

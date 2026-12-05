@@ -318,3 +318,12 @@ def test_classno_command(tmp_path, capsys):
     rows = {r["d"]: r for r in json.loads(out.read_text())}
     assert rows[-971]["h"] == 15 and rows[316]["narrow"] == 6
     assert png.exists()
+
+
+def test_realzeros_command(tmp_path, capsys):
+    out = tmp_path / "real.json"
+    assert main(["realzeros", "--max", "500", "--workers", "1", "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "certified for 306, so no real zeros in (0, 1)" in text
+    rows = json.loads(out.read_text())
+    assert len(rows) == 306 and all(r["certified"] for r in rows)
