@@ -305,3 +305,16 @@ def test_dh_command_below_the_first_pair(tmp_path, capsys):
     assert "Turing deficit at 70: 0" in text
     assert json.loads(out.read_text())["zeros"] == []
     assert png.exists()
+
+
+def test_classno_command(tmp_path, capsys):
+    png, out = tmp_path / "classno.png", tmp_path / "classno.json"
+    args = ["classno", "--max", "1000", "--workers", "1", "--chart", str(png), "--json", str(out)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "607 fundamental discriminants with |d| <= 1,000 (305 negative, 302 positive)" in text
+    assert "within its bound: 607" in text
+    assert "3 of 3 counts agree" in text
+    rows = {r["d"]: r for r in json.loads(out.read_text())}
+    assert rows[-971]["h"] == 15 and rows[316]["narrow"] == 6
+    assert png.exists()

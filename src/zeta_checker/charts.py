@@ -437,3 +437,49 @@ def dh(certs, control, heights, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def classno(rows, path: Path) -> None:
+    from zeta_checker.classno import WATKINS
+
+    neg = [c for c in rows if c.d < 0]
+    pos = [c for c in rows if c.d > 0]
+    top = max(abs(c.d) for c in rows)
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.4), dpi=150)
+    D = np.array([-c.d for c in neg])
+    h = np.array([c.h for c in neg])
+    a1.scatter(D, h, s=0.4, color="0.55", lw=0, rasterized=True, label="h(d) from reduced forms")
+    x = np.geomspace(3, top, 200)
+    a1.plot(x, np.sqrt(x) / math.pi, color="#1f5fa8", lw=1, label=r"$\sqrt{|d|}/\pi$  ($L(1)=1$)")
+    far = [(d, k) for k, (_, d) in WATKINS.items() if d <= top]
+    a1.scatter(
+        [d for d, _ in far],
+        [k for _, k in far],
+        s=14,
+        color="#c0392b",
+        zorder=3,
+        label=f"largest |d| with h = k, Watkins 2004 ({len(far)} values)",
+    )
+    a1.set_xscale("log")
+    a1.set_yscale("log")
+    a1.set_xlim(3, top)
+    a1.set_xlabel("$|d|$")
+    a1.set_ylabel("$h(d)$")
+    a1.set_title(
+        rf"Imaginary quadratic fields, $|d| \leq {top:,}$: $h = w\sqrt{{|d|}}\,L(1,\chi_d)/2\pi$"
+    )
+    a1.legend(loc="upper left", frameon=False, fontsize=8)
+    a1.grid(alpha=0.3, which="major")
+    bins = np.linspace(0, 6, 121)
+    a2.hist([c.L1 for c in neg], bins=bins, histtype="step", color="#c0392b", label="d < 0")
+    a2.hist([c.L1 for c in pos], bins=bins, histtype="step", color="#1f5fa8", label="d > 0")
+    a2.set_xlim(0, 6)
+    a2.set_xlabel(r"$L(1, \chi_d)$, Euler-Maclaurin")
+    a2.set_ylabel("discriminants per bin")
+    a2.set_title(f"{len(neg):,} negative and {len(pos):,} positive fundamental discriminants")
+    a2.legend(loc="upper right", frameon=False, fontsize=8)
+    a2.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
