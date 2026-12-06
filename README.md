@@ -78,6 +78,8 @@ zeta-checker turing                     every zero to a height, counted and cert
 zeta-checker explicit                   von Mangoldt's explicit formulas for ψ and ψ1 from the zeros
 zeta-checker bias                       Chebyshev's bias, Riemann's formula for π, the Skewes crossing
 zeta-checker race                       prime races mod 3 and 4 from the zeros of L(s, χ)
+zeta-checker multirace                  four-way races mod 8 and 12 (Feuerverger-Martin)
+zeta-checker inequity                   every race up to q = 50, Fiorilli-Martin's series
 zeta-checker grh                        GRH to a height for every primitive character mod q ≤ 100
 zeta-checker dh                         Davenport-Heilbronn: the certificate fails, the zeros are boxed
 zeta-checker judge <cases.json>         comparator on planted solutions, every verdict checked
@@ -1554,6 +1556,140 @@ weighted fit `A + B/log|d|` over the dyadic bins gives A = 0.216 ± 0.027 for d 
 0.211 ± 0.029 for d > 0, both consistent with 5/24 and far from 2/3. The fit is an
 extrapolation from log|d| between 7.3 and 11.3, so the error bars matter more than the
 central values. Zeros above x = 6 are dropped, which changes the sum by less than 4e-5.
+
+## Four-way races mod 8 and 12
+
+Feuerverger and Martin (2000, arXiv:math/9910184) computed the density of every ordering
+`π(x;8,a1) > π(x;8,a2) > ...` under GRH and LI. `multirace` recomputes all of their mod 8
+tables and their mod 12 three-way values, then scans the primes to 10^10.
+
+Mod 8 every nonprincipal character is real: `χ_-4`, `χ_8` and `χ_-8`. Under LI the three
+zero sums are independent, so
+
+```
+E(x;8,a) = (log x/√x)(4 π(x;8,a) - π(x))  →  -c(8,a) + Σ_χ χ(a) Y_χ,   c(8,1) = 3, c(8,a) = -1 otherwise
+```
+
+where each `Y_χ = Σ_γ (2/|ρ|) cos θ_γ` is a one-dimensional law with characteristic function
+`Π J0(2t/|ρ|)` (the `bias.Law` from the mod 4 race, with a Gaussian tail fixed by the closed
+form for `Σ 1/|ρ|²`). An ordering is a polytope in `(y1, y2, y3)`, so its density is a 3-D
+integral of a product density. Instead of FM's multidimensional Fourier inversion the code
+integrates directly: `y1` on Gauss-Legendre panels cut at the y1-coordinates of every
+triple-plane intersection, so the slice integral is smooth on each panel; for fixed y1 the
+slice is a convex polygon, `y2` runs on panels cut at its vertices, and `y3` is done exactly
+by a cubic Hermite spline of the CDF (values and derivative from Gil-Pelaez). Pairs use a
+1-D Gil-Pelaez integral, a separate code path.
+
+```
+zeta-checker multirace --mod 8 --chart docs/multirace.png
+L(s, chi_-4): N(1000) = 868, certified: True
+L(s, chi_8): N(1000) = 979, certified: True
+L(s, chi_-8): N(1000) = 979, certified: True
+sum of the 24 four-way densities minus 1: -9.3e-11
+four-way densities summed to each pair, against the 1-D pair integral: 1.1e-10
+
+against Feuerverger-Martin 2000 (51 published values)
+...
+largest difference 2.0e-07
+
+four-way orderings: density under GRH and LI, log share of [2, 1e+10]
+order  delta      observed  first x
+7531   0.1924940  0.1098    487
+3571   0.1919527  0.1539    149
+5731   0.1663386  0.1107    439
+3751   0.1648168  0.1025    607
+5371   0.1406374  0.1098    61
+7351   0.1398456  0.0810    503
+3715   0.0015371  0.0000    never
+7315   0.0008983  0.0000    588,067,889
+...
+1573   0.0000006  0.0000    never
+```
+
+![The 24 orderings mod 8: density, published value, and what the primes do up to 10^10](docs/multirace.png)
+
+All 51 published mod 8 values agree to within 2.0e-7; the largest gap is the four-way
+ordering 3751 (0.1648168 against 0.1648170), inside the "one or two units in the seventh
+decimal place" FM give for their four-way table. Mod 12 the three-way values of their
+Theorem 1 agree to 6.6e-8. With Gaussian marginals the same integrator matches scipy's
+multivariate normal orthant probabilities to 2e-8 in the tests, and summing four-way
+densities back to pairs reproduces the 1-D integral to about 1e-10.
+
+The primes are far from these limits at 10^10. Only 7 of the 24 orderings ever occur, and
+before 588,067,889 class 1 is always last: that is where it first takes third place, the
+Bays-Hudson (1979) region Martin cites in arXiv:math/0010086. The scan is the two-pass
+segmented sieve from `race`, with the six pairwise comparisons packed into a 6-bit code
+per gap between primes (20 s for 10^10 on 14 workers).
+
+## Every race up to q = 50, and the Fiorilli-Martin series
+
+Fiorilli and Martin (2013, arXiv:0912.4908) give an asymptotic series for the density of
+a race between a nonsquare a and a square b:
+
+```
+δ(q;a,b) = 1/2 + ρ/√(2πV) Σ_{ℓ≤K} V^(-ℓ) Σ_{j≤ℓ} ρ^(2j) s(ℓ, j) + O(ρ^(2K+3) / V^(K+3/2))
+```
+
+with ρ(q) the number of real characters, `V = Σ_χ |χ(a) - χ(b)|² b(χ)` the variance and the
+coefficients s built from the normalized cumulants `W_k` of `log J0`. `inequity` computes the
+exact densities for every q ≤ 50 and compares.
+
+The exact side needs every primitive character with conductor ≤ 50 (470 of them, complex
+ones included, from `chars`), their zeros certified by Turing's method to height 500, and
+`b(χ) = log(q/π) + ψ((1+a)/2) + 2 Re L'/L(1, χ)`. L'(1, χ) comes from the Hurwitz expansion
+`(1/q) Σ χ(n) (log q · ψ(n/q) - γ1(n/q))` with Stieltjes constants, because `mpmath.dirichlet`
+at s = 1 hangs for some characters. The density depends on a and b only through
+`r = a b⁻¹`, since `|χ(a) - χ(b)| = |1 - χ(r)|`, so each q has one race per nonsquare r.
+
+```
+zeta-checker inequity --qmax 50 --chart docs/inequity.png
+470 primitive characters with conductor <= 50, 254,576 zeros to height 500, all certified: True (183.4 s)
+b(chi) from L'/L(1, chi) against the zeros plus the Riemann-von Mangoldt tail above 500: largest gap 1.4e-05
+382 distinct densities delta(q;a,1), a a nonsquare, in 41.9 s
+V(q;a,1) against Fiorilli-Martin Theorem 1.4 (arithmetic closed form): 1.9e-15
+
+Fiorilli-Martin 2013 Table 8 (top 120 races), 51 rows with q <= 50: largest difference 1.2e-06; races above 0.898647 here 69, listed 69, same set: True
+...
+Fiorilli-Martin series to order K minus the exact density, 147 races with rho^2/V < 0.1
+K  median   90%      max
+0  1.4e-03  3.7e-03  1.5e-02
+1  6.0e-05  4.7e-04  6.0e-03
+2  1.6e-05  2.3e-04  4.6e-03
+3  2.4e-06  1.4e-04  4.2e-03
+```
+
+![All 382 races with q ≤ 50, and the series error against ρ²/V](docs/inequity.png)
+
+Independent checks, in the order printed: b(χ) from L'/L(1) agrees with the sum over the
+zeros plus the Riemann-von Mangoldt tail above 500 to 1.4e-5; V agrees with FM's Theorem 1.4,
+an arithmetic closed form through `Λ`, `φ` and `L'/L(1, χ*)`, to 1.9e-15; and FM's Table 8 (the
+120 most biased races) has 51 rows with q ≤ 50, all within 1.2e-6. The set of races above its
+cutoff 0.898647 is exactly the 69 found here. The two largest gaps are δ(8;7,1) and
+δ(24;7,1), where Table 8 itself differs from FM 2000's rigorously bounded 0.9989378 by 1.2e-6;
+the value here is 0.99893779. For complex characters FM 2000's own tables are the outlier:
+δ(5;2,1) is 0.952140 there, 0.952175 in FM 2013 and 0.9521746 here, and mod 7 and 11 differ
+by up to 2e-4 the same way. A Monte Carlo of the random-phase model for δ(19;3,1) (4 million
+draws) gives 0.59945 ± 0.00025 against 0.59927 from the quadrature. Heights 250 and 500 give
+densities within 3e-8 of each other.
+
+The series has to be read as asymptotic in `ρ²/V`, not in 1/V. On a synthetic law
+`Φ(x) = J0(x)^N` the order-K error drops by 2.83, 5.65, 11.3, 22.6 and 44.8 when N doubles,
+which is 2^(K+3/2) as Theorem 1.1 says. On the real races the median error falls from
+1.4e-3 at K = 0 to 2.4e-6 at K = 3 among the 147 races with ρ²/V < 0.1, but a few never
+get below 1e-3 (one row per modulus):
+
+```
+ q   a  delta     leading   gamma_1  character
+19   3  0.599268  0.614073  0.0190   19.5
+25   3  0.613926  0.623772  0.3964   25.7
+27  26  0.614708  0.625363  0.4052   27.13
+```
+
+`W_k` carries `Σ (1/4 + γ²)^(-k)`, so one zero close to the real axis makes the coefficients
+grow geometrically: the character 19.5 has a zero at height 0.0190 and `W_6 ≈ 2941` for the
+races mod 19. Its term `(2/|ρ|) cos θ` has amplitude near 4, a bounded arcsine-shaped piece
+that no Gaussian expansion captures at V ≈ 50. That is the effect Bays, Ford, Hudson and
+Rubinstein (2001) describe for zeros near the real axis.
 
 ## Tests
 
