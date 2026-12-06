@@ -359,6 +359,37 @@ def bias(x, exact, dense, curves, y, sums, path: Path) -> None:
     plt.close(fig)
 
 
+def race_region(q, a, b, edges, low, high, first, path: Path) -> None:
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    x = edges / 1e9
+    ax.fill_between(
+        x[:-1], low, high, step="post", color="0.25", lw=0.4, label="min and max per bin"
+    )
+    ax.fill_between(
+        x[:-1],
+        np.minimum(low, 0),
+        0,
+        step="post",
+        color="#c0392b",
+        alpha=0.6,
+        lw=0,
+        label=f"class {a} ahead",
+    )
+    ax.axhline(0, color="#c0392b", lw=0.8)
+    ax.axvline(first / 1e9, color="#1f5fa8", lw=0.8, ls="--", label=f"first change, {first:,}")
+    ax.set_xlim(x[0], x[-1])
+    ax.set_ylim(min(low.min(), 0) * 1.1, max(high.max(), 1) * 1.3)
+    ax.set_xlabel(r"$x / 10^9$")
+    ax.set_ylabel(rf"$\pi(x;{q},{b}) - \pi(x;{q},{a})$")
+    ax.set_title(f"The first stretch where primes {a} mod {q} lead")
+    ax.legend(loc="upper right", frameon=False, fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def race(q, a, b, x, e, pred, k, u, pdf, delta, path: Path) -> None:
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.4), dpi=150)
     a1.plot(
