@@ -72,6 +72,41 @@ def test_leech_and_the_first_clusters():
     assert race.scan(3, 1, 2, 20_000_000).regions == []
 
 
+A306891 = [
+    608981813029,
+    608981813137,
+    608981813191,
+    608981813261,
+    608981813269,
+    608981813273,
+    608981813311,
+    608981813347,
+    608981813357,
+    608981813449,
+    608981813459,
+    608981813683,
+    608981813701,
+    608981813707,
+    608981813711,
+    608981813717,
+    608981813719,
+    608981813777,
+    608981813779,
+]
+
+
+def test_leaders_after_the_bays_hudson_crossing():
+    lo = A306891[0]
+    got = race.leaders(3, 1, 2, lo, A306891[-1] + 1, 0)
+    assert got.tolist() == A306891
+
+
+def test_leaders_needs_the_right_offset():
+    lo = A306891[0]
+    assert race.leaders(3, 1, 2, lo, A306891[-1] + 1, 1).size < len(A306891)
+    assert race.leaders(3, 1, 2, lo, A306891[-1] + 1, -1).size > len(A306891)
+
+
 def test_single_pass_matches_one_segment():
     whole = race.scan(4, 1, 3, 3_000_000, seg=1 << 23)
     for workers, seg in ((1, 65_536), (3, 100_003)):

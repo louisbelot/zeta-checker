@@ -124,6 +124,11 @@ def _crossings(job) -> tuple[list[int], list[int], list[int]]:
     return p[down].tolist(), p[up].tolist(), (before + down + 1).tolist()
 
 
+def leaders(q: int, a: int, b: int, lo: int, hi: int, v0: int) -> np.ndarray:
+    p, st = _steps(lo, hi, q, a, b, bounds.primes_upto(math.isqrt(hi) + 1))
+    return p[v0 + np.cumsum(st) < 0]
+
+
 def _extreme(cands, v0: int, best: tuple[float, int], sign: int) -> tuple[float, int]:
     lev, xs = cands
     if not len(xs):
