@@ -44,6 +44,7 @@ from zeta_checker import (
     manuscript,
     multirace,
     nicolas,
+    pages,
     pdftext,
     race,
     realzeros,
@@ -1631,6 +1632,13 @@ def cmd_lowzeros(args) -> int:
     return 0
 
 
+def cmd_pages(args) -> int:
+    about = {k: v for k, v in (("source", args.graph_source), ("label", args.graph_label)) if v}
+    sizes = pages.build(args.out, args.race or [], args.inequity, args.graph, about)
+    print(table([(k, f"{v:,}") for k, v in sizes.items()], ["file", "bytes"]))
+    return 0
+
+
 def cmd_judge(args) -> int:
     out = judge.run(args.cases, args.root, shlex.split(args.comparator), args.suite, args.nanoda)
     rows = [
@@ -1936,6 +1944,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_lowzeros)
+
+    s = sub.add_parser("pages", help="data files for the browser pages from --json outputs")
+    s.add_argument("--race", type=Path, nargs="+", help="race --json outputs")
+    s.add_argument("--inequity", type=Path)
+    s.add_argument("--graph", type=Path, help="decls --web output")
+    s.add_argument("--graph-source", help="URL prefix for links to the declarations")
+    s.add_argument("--graph-label", help="what the graph covers, shown on the page")
+    s.add_argument("--out", type=Path, default=Path("web/data"))
+    s.set_defaults(run=cmd_pages)
 
     s = sub.add_parser("judge", help="run comparator on planted solutions and check verdicts")
     s.add_argument("cases", type=Path)
