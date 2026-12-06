@@ -1163,3 +1163,67 @@ Next: the mod 3 race crossing at 608,981,813,029 with a faster sieve, the mod 8 
 three characters, and Fiorilli-Martin's asymptotic series for the race densities. The
 first-zero distribution could be compared with the symplectic Fredholm determinant
 (Bornemann's quadrature method) instead of the smoothed statistic.
+
+## 2026-12-05, evening
+
+Two prime-race projects that reuse the L-function machinery: the four-way race mod 8
+(Feuerverger and Martin 2000) and every two-way race up to q = 50 against Fiorilli and
+Martin's asymptotic series (2013).
+
+**multirace.** Mod 8 and mod 12 all three nonprincipal characters are real, and under LI
+their zero sums Y_χ are independent. `E(x;q,a) → -c(q,a) + Σ χ(a) Y_χ`, so an ordering of the
+four classes is a polytope in R^3 and its density a 3-D integral of a product of three
+1-D densities. Each 1-D law is `bias.Law` (product of J0 over the zeros plus a Gaussian tail
+from the closed form for Σ 1/|ρ|²); `Law.cdf` is new. The integrator cuts the outer variable
+at the y1-coordinates of every triple-plane intersection, so the slice integral is smooth on
+each panel (16-node Gauss-Legendre, panels at most 0.2 wide); each slice is a convex polygon
+cut at its vertices in y2; y3 is exact through a cubic Hermite spline of the CDF built from
+CDF values and the pdf (step 0.0025, out to 12 standard deviations). FM used
+multidimensional Fourier inversion instead.
+
+Checks: all 51 published mod 8 densities (two-, three- and four-way) within 2.0e-7, the
+largest at 3751, inside FM's "one or two units in the seventh place" for the four-way table;
+mod 12 Theorem 1 values within 6.6e-8; the 24 four-way densities sum to 1 - 9.3e-11 and
+marginalize back to the 1-D pair integrals within 1.1e-10. With Gaussian marginals the
+integrator matches scipy's multivariate normal orthant probabilities to 2e-8.
+
+The scan generalizes `race.scan`: six pairwise comparisons packed into a 6-bit code per gap
+between primes, log-length summed per code, first occurrence kept. 10^10 in 20.4 s on 14
+workers. Only 7 of the 24 orderings occur below 10^10. Class 1 is last until 588,067,889,
+where 7315 appears: the Bays-Hudson region Martin quotes as the first time π(x;8,1) holds
+third place on its own.
+
+**inequity.** 470 primitive characters with conductor ≤ 50 (complex included), zeros
+certified to height 500 by Turing's method (183 s on 14 workers). b(χ) needs L'/L(1, χ);
+`mpmath.dirichlet` at s = 1 hangs for some characters (seen again with χ_-7 in a test), so
+L(1) and L'(1) come from `(1/q) Σ χ(n) (log q ψ(n/q) - γ1(n/q))` with Stieltjes constants.
+Against the zeros: `2b - Σ_{χ, χ̄} 2/|ρ|²` equals the Riemann-von Mangoldt tail above 500 to
+1.4e-5. For a complex χ only the sum of the χ and χ̄ tails is known, and only the sum enters
+(|1 - χ(r)| = |1 - χ̄(r)|), so the tail is split evenly. The density depends on a and b only
+through r = a/b; each nonsquare r gets one Gil-Pelaez integral, with the cutoff doubled until
+the characteristic function is below 1e-14 (small moduli are far from Gaussian).
+
+Results: 382 distinct densities. V matches FM's Theorem 1.4 to 1.9e-15. All 51 rows of FM
+2013's Table 8 with q ≤ 50 agree within 1.2e-6, and the races above its 120th value are
+exactly the 69 found here. The two largest gaps, δ(8;7,1) and δ(24;7,1), are where Table 8
+also differs from FM 2000's bounded value (0.9989378, ours 0.99893779). FM 2000's
+complex-character tables are off: δ(5;2,1) 0.952140 there, 0.952175 in FM 2013, 0.9521746
+here; mod 7 and 11 differ by up to 2e-4. A 4-million-draw Monte Carlo for δ(19;3,1) gives
+0.59945 ± 0.00025 against 0.59927. Height 250 against 500: max difference 3e-8 over all 382.
+
+The series: s(ℓ, j) is coded from the expansion of sin(ρx)/x times exp(-V Σ W_k x^(2k)),
+λ_{2k} exactly as Fractions (log J0 = -z²/4 - z⁴/64 - z⁶/576 - 11z⁸/49152 ...). On a
+synthetic law J0(x)^N the error at order K falls by 2.83, 5.65, 11.3, 22.6, 44.8 when N
+doubles, i.e. 2^(K+3/2). On the real races with ρ²/V < 0.1 (147 of them) the median error goes
+1.4e-3, 6.0e-5, 1.6e-5, 2.4e-6 for K = 0..3, but the max stays near 4e-3: mod 19 the
+character 19.5 has a zero at 0.0190, so W_k ~ Σ(1/4 + γ²)^(-k) grows geometrically
+(W_6 ≈ 2941) and the race has a bounded arcsine-like component of amplitude near 4.
+Mod 25 and 27 stall for the same reason (zeros at 0.396 and 0.405). A first attempt to fit
+error slopes against ρ²/V was dropped: almost every modulus has some zero below height 1, so
+the fit mixes regimes.
+
+Tests: 641 pass (606 before; new test_multirace, test_inequity, Law.cdf tests, two CLI
+tests). test_multirace takes about 35 s, test_inequity about 27 s.
+
+Next: the mod 3 crossing at 608,981,813,029 with a faster sieve, and the same machinery on
+Fiorilli-Martin's larger moduli (their q = 163 and 420 tables) once the zero counts scale.
