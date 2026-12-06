@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.ticker import FuncFormatter  # noqa: E402
 
+from zeta_checker import multirace as mr  # noqa: E402
 from zeta_checker.criteria import LANDREAU_RICHARD  # noqa: E402
 
 
@@ -528,6 +529,87 @@ def lowzeros(rows, edges, seen, path: Path) -> None:
     a2.set_title("One-level density with a test function: the family average against the limits")
     a2.legend(loc="upper right", frameon=False, fontsize=8, ncol=2)
     a2.grid(alpha=0.3, which="both")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def multirace(q, four, dens, pub, scan, path: Path) -> None:
+    order = sorted(four, key=lambda o: -dens[o])
+    x = np.arange(len(order))
+    fig, ax = plt.subplots(figsize=(9, 4.6), dpi=150)
+    ax.bar(x, [dens[o] for o in order], color="#9ab8d8", label="density under GRH and LI")
+    known = [i for i, o in enumerate(order) if o in pub]
+    if known:
+        ax.plot(
+            known,
+            [pub[order[i]] for i in known],
+            "x",
+            color="#1f5fa8",
+            ms=6,
+            label="Feuerverger-Martin 2000",
+        )
+    seen = [i for i, o in enumerate(order) if scan.share(o) > 0]
+    ax.plot(
+        seen,
+        [scan.share(order[i]) for i in seen],
+        "o",
+        color="#c0392b",
+        ms=4,
+        label=f"observed: log share of [2, {scan.limit:.3g}]",
+    )
+    ax.set_yscale("log")
+    ax.set_ylim(3e-7, 0.6)
+    ax.set_xticks(x, [mr.name(o) for o in order], rotation=60, fontsize=8)
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    ax.set_xlabel(rf"ordering $a_1 a_2 a_3 a_4$: $\pi(x;{q},a_1) > \dots > \pi(x;{q},a_4)$")
+    ax.set_ylabel("logarithmic density")
+    ax.set_title(f"The four-way prime race mod {q}")
+    ax.legend(loc="upper right", frameon=False, fontsize=8)
+    ax.grid(alpha=0.3, axis="y", which="major")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def inequity(races, errs, u, qmax: int, path: Path) -> None:
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.6), dpi=150)
+    colors = {2: "#1f5fa8", 4: "#e08a1e", 8: "#c0392b", 16: "#5b8c3a"}
+    for m in sorted({rc.rho for rc in races}):
+        pts = [rc for rc in races if rc.rho == m]
+        a1.plot(
+            [rc.q for rc in pts],
+            [rc.delta for rc in pts],
+            "o",
+            ms=3,
+            color=colors.get(m, "0.4"),
+            label=rf"$\rho(q) = {m}$",
+        )
+    a1.axhline(0.5, color="0.5", lw=0.8, ls="--")
+    a1.set_xlabel("$q$")
+    a1.set_ylabel(r"$\delta(q;a,1)$, $a$ a nonsquare")
+    a1.set_title(rf"Every nonsquare-square race with $q \leq {qmax}$")
+    a1.set_ylim(0.45, 1.02)
+    a1.legend(loc="center left", frameon=False, fontsize=8)
+    a1.grid(alpha=0.3)
+    scale = np.array([np.sqrt(rc.V) / rc.rho for rc in races])
+    marks = ("o", "s", "^", "D", "v", "P")
+    for K in range(errs.shape[1]):
+        y = errs[:, K] * scale
+        keep = y > 0
+        a2.loglog(u[keep], y[keep], marks[K % len(marks)], ms=2.5, alpha=0.7, label=f"$K = {K}$")
+    grid = np.geomspace(u.min(), 1.0, 50)
+    for K in range(errs.shape[1]):
+        a2.loglog(grid, 0.5 * grid ** (K + 1), color="0.4", lw=0.6, ls=":")
+    a2.set_xlim(u.min() * 0.8, u.max() * 1.2)
+    a2.set_ylim(1e-7, 20)
+    a2.set_xlabel(r"$\rho(q)^2 / V(q;a,1)$")
+    a2.set_ylabel(r"$|\delta_K - \delta| \cdot \sqrt{V} / \rho$")
+    a2.set_title("Fiorilli-Martin series to order $K$ (dotted: slope $K+1$)")
+    a2.legend(loc="lower right", frameon=False, fontsize=8)
+    a2.grid(alpha=0.3, which="major")
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
