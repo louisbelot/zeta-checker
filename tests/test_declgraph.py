@@ -117,6 +117,35 @@ def test_reach_and_tree():
     assert [(d, g.names[v]) for d, v in rows][:2] == [(0, "other"), (1, "Alg.Pack.lift")]
 
 
+def test_web_export():
+    g = graph()
+    t = declgraph.dominator_tree(g, [g.index["main"], g.index["other"]])
+    w = declgraph.web(g, t)
+    n = len(w["name"])
+    assert n == 5 and set(w) == {"name", "kind", "at", "size", "lines", "decls", "parent", "refs"}
+    assert all(len(col) == n for col in w.values())
+    assert all(p < i for i, p in enumerate(w["parent"]))
+    assert sum(w["lines"][i] for i in range(n) if w["parent"][i] == -1) == t.lines[-1]
+    for i in range(n):
+        kids = [j for j in range(n) if w["parent"][j] == i]
+        assert w["lines"][i] == w["size"][i] + sum(w["lines"][j] for j in kids)
+        assert w["decls"][i] == 1 + sum(w["decls"][j] for j in kids)
+    at = {name: i for i, name in enumerate(w["name"])}
+    assert w["refs"][at["other"]] == [at["Alg.Pack.lift"]]
+    assert w["parent"][at["Alg.Pack.lift"]] == at["other"]
+
+
+def test_web_prunes_small_subtrees():
+    g = graph()
+    t = declgraph.dominator_tree(g, [g.index["main"], g.index["other"]])
+    floor = t.lines[g.index["Alg.Pack.lift"]] + 1
+    w = declgraph.web(g, t, floor)
+    assert "Alg.Pack.lift" not in w["name"]
+    assert all(v >= floor for v in w["lines"])
+    i = w["name"].index("other")
+    assert w["lines"][i] > w["size"][i]
+
+
 def brute_dominators(succ, n, root):
     def reachable(skip):
         seen, stack = {root}, [root]

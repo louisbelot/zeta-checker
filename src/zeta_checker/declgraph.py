@@ -264,6 +264,28 @@ def spine(t: Tree, min_lines: int, depth: int) -> list[tuple[int, int]]:
     return rows
 
 
+def web(g: Graph, t: Tree, min_lines: int = 1) -> dict:
+    keep, parent, stack = [], [], [(w, -1) for w in reversed(t.children.get(t.root, []))]
+    while stack:
+        v, p = stack.pop()
+        i = len(keep)
+        keep.append(v)
+        parent.append(p)
+        kids = [w for w in t.children.get(v, []) if t.lines[w] >= min_lines]
+        stack.extend((w, i) for w in reversed(kids))
+    ids = {v: i for i, v in enumerate(keep)}
+    return {
+        "name": [g.names[v] for v in keep],
+        "kind": [g.kinds[v] for v in keep],
+        "at": [g.where(v) for v in keep],
+        "size": [g.sizes[v] for v in keep],
+        "lines": [t.lines[v] for v in keep],
+        "decls": [t.count[v] for v in keep],
+        "parent": parent,
+        "refs": [sorted({ids[w] for w in g.out(v) if w in ids}) for v in keep],
+    }
+
+
 def folders(g: Graph, nodes: Iterable[int], depth: int = 2) -> Counter:
     out = Counter()
     for v in nodes:
