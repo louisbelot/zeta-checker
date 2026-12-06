@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>zeta-checker</title>
+    <meta
+      name="description"
+      content="Browser views of zeta-checker's outputs: prime races against the zeros of L-functions, and Lean declaration graphs."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <nav><a href="https://github.com/louisbelot/zeta-checker">Source on GitHub</a></nav>
+      <h1>zeta-checker</h1>
+      <p class="lede">
+        Mechanical checks around claimed proofs of the Riemann Hypothesis: what a Lean
+        development states and depends on, and numerical consequences of RH and GRH computed
+        with certified zeros. These pages draw the JSON the command line tool writes.
+      </p>
+    </header>
+    <main>
+      <div class="cards">
+        <a class="card" href="races.html">
+          <h3>Prime races, checked</h3>
+          <p>
+            π(x;3,2) against π(x;3,1) and π(x;4,3) against π(x;4,1), sieved to 10<sup>12</sup>,
+            next to the explicit formula and the Rubinstein-Sarnak law from certified zeros.
+            Plus all 382 races with q ≤ 50 against the Fiorilli-Martin series.
+          </p>
+        </a>
+        <a class="card" href="graph.html">
+          <h3>Declaration graph</h3>
+          <p>
+            Mathlib's proofs that ζ(s) ≠ 0 on Re s ≥ 1 and of the functional equation, split by
+            dominance: zoom from the theorem down to the lemmas only it needs.
+          </p>
+        </a>
+      </div>
+    </main>
+    <footer>Every number on these pages comes with the command that produced it in the README.</footer>
+  </body>
+</html>
