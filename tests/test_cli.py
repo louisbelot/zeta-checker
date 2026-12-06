@@ -271,9 +271,9 @@ def test_bias_command(tmp_path, capsys):
 
 
 def test_race_command(tmp_path, capsys):
-    png, out = tmp_path / "race.png", tmp_path / "race.json"
+    png, out, zoom = tmp_path / "race.png", tmp_path / "race.json", tmp_path / "zoom.png"
     args = ["race", "--mod", "4", "--height", "300", "--limit", "2e6", "--points", "200"]
-    args += ["--chart", str(png), "--json", str(out)]
+    args += ["--chart", str(png), "--json", str(out), "--region-chart", str(zoom)]
     assert main([*args, "--workers", "1"]) == 0
     text = capsys.readouterr().out
     assert "N(300) = 203 by Turing's method" in text
@@ -285,7 +285,7 @@ def test_race_command(tmp_path, capsys):
     assert body["ranks"][0] == 2946
     assert round(body["density"], 4) == 0.9959
     assert len(body["explicit"]) == 3
-    assert png.exists()
+    assert png.exists() and zoom.exists()
 
 
 def test_multirace_command(tmp_path, capsys):

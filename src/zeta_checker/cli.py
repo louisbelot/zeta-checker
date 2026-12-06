@@ -1171,6 +1171,15 @@ def cmd_race(args) -> int:
         big = max(rs.regions, key=lambda r: r[1] - r[0])
         print(f"longest region: {big[0]:,} to {big[1] - 1:,} ({big[1] - big[0]:,} integers)")
         print(f"largest lead of class {a}: {-rs.bottom[0]:,} at {rs.bottom[1]:,}")
+        if args.region_chart:
+            from zeta_checker import charts
+
+            s, e = rows[0][0], rows[0][1] + 1
+            pad = (e - s) // 4 + 1
+            lo, hi = max(2, s - pad), min(e + pad, limit + 1)
+            edges, low, high = race.envelope(q, a, b, lo, hi, -race.net(q, a, b, lo, s), 1500)
+            charts.race_region(q, a, b, edges, low, high, s, args.region_chart)
+            print(f"wrote {args.region_chart}")
     print(
         f"ties on {rs.ties:,} integers; logarithmic share with class {b} ahead or level on "
         f"[2, {limit:.3g}]: {rs.log_density:.6f}"
@@ -1838,6 +1847,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--points", type=int, default=4000)
     s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     s.add_argument("--chart", type=Path)
+    s.add_argument("--region-chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_race)
 
