@@ -471,7 +471,17 @@ def cmd_decls(args) -> int:
     print(table(kinds.most_common(), ["kind", "count"]))
     print(f"anonymous instances (reachable only through instance search): {anonymous}")
     print(f"full names declared more than once: {g.repeated}")
-    start = [v for v in range(len(g)) if imports.module_of(g.paths[g.files[v]], src_dir) in roots]
+    if args.start:
+        missing = [n for n in args.start if n not in g.index]
+        if missing:
+            print(f"not declared: {', '.join(missing)}", file=sys.stderr)
+            return 2
+        start = [g.index[n] for n in args.start]
+        roots = set(args.start)
+    else:
+        start = [
+            v for v in range(len(g)) if imports.module_of(g.paths[g.files[v]], src_dir) in roots
+        ]
     t = declgraph.dominator_tree(g, start)
     reached = list(t.idom)
     total_lines = sum(g.sizes)
@@ -492,6 +502,8 @@ def cmd_decls(args) -> int:
     for depth, v in tree:
         print(f"{'  ' * depth}{g.names[v]}  [{t.count[v]} decls, {t.lines[v]} lines]  {g.where(v)}")
         out_rows.append((depth, g.names[v], t.lines[v], f"({t.count[v]:,} decls)"))
+    if args.web:
+        dump(args.web, declgraph.web(g, t, args.web_min_lines) | {"roots": sorted(roots)})
     if args.svg:
         args.svg.parent.mkdir(parents=True, exist_ok=True)
         title = f"Dominator tree from {', '.join(sorted(roots))} ({len(reached):,} declarations)"
@@ -1754,6 +1766,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--top", type=int, default=25)
     s.add_argument("--json", type=Path)
     s.add_argument("--svg", type=Path)
+    s.add_argument("--start", nargs="+", help="declarations that start the walk instead")
+    s.add_argument("--web", type=Path, help="dominator tree and references for the browser view")
+    s.add_argument("--web-min-lines", type=int, default=1)
     s.add_argument("--archive", type=Path, help="read .lean files from STEM.partNN")
     s.add_argument("--under", default="", help="archive folder that holds the project")
     s.set_defaults(run=cmd_decls)
