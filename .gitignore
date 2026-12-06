@@ -13,6 +13,7 @@ dist/
 *.tar.gz
 *.tar.gz.part*
 data/
+!/web/data/
 workspace/
 .env
 /challenges/Solution.lean
