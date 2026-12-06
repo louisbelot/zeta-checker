@@ -1253,17 +1253,24 @@ Eight characters (`d = -4, -3, 5, 8, -8, -7, 12, -20`) all certify at T = 1000, 
 counts sit inside the explicit bound of Bennett, Martin, O'Bryant and Rechnitzer
 (arXiv:2005.02989). A test deletes two found zeros and checks that the certificate fails.
 
-**The race.** `race.scan(q, a, b, limit)` sieves in segments of 4M on a process pool. A
-first pass sums `Δ = π(x;q,b) - π(x;q,a)` per segment, a second pass walks each segment
-from its starting value and records every region where Δ < 0, the integers it covers, the
-log measure, ties, and the extremes of `E(x) = Δ log x / √x` (taken at both ends of each
-constant piece, since E is monotone on them past e²). Tests compare all of it with a
-brute-force loop.
+**The race.** `race.scan(q, a, b, limit)` sieves in segments of 3·2^20 on a process pool,
+in one pass. A worker cannot know `Δ = π(x;q,b) - π(x;q,a)` at the start of its segment, so
+it returns everything relative to 0: the net change, the integers and the log measure spent
+at each local level (two `bincount`s), the local extremes, and the record points of the
+walk. The parent folds the segments in order, shifting each by the running Δ: the integers
+with Δ < 0 are the levels below `-Δ0`, ties are the level `-Δ0`. `E(x) = Δ log x / √x` is
+monotone on each constant piece past e², so its maximum over a segment is at a record:
+the first time the walk reaches a new high (for Δ > 0) or the last time it stands above
+everything after it (for Δ < 0), and the same with lows for the minimum. Region boundaries
+are the one thing that cannot be shifted, so the few segments where the walk crosses `-Δ0`
+are sieved a second time once their offset is known. Tests compare all of it with a
+brute-force loop, at segment sizes down to 777.
 
 ```
-pi(x;4,1) and pi(x;4,3) to 2e+10 in 26.5 s
-pi(2e+10;4,1) = 441,101,890, pi(2e+10;4,3) = 441,104,825
+pi(x;4,1) and pi(x;4,3) to 2e+10 in 16.6 s on 16 workers (13.30 ns per integer per worker)
+pi(2e+10;4,1) = 441,101,890, pi(2e+10;4,3) = 441,104,825, pi(2e+10) = 882,206,716
 6653 regions where class 1 leads, covering 590,860,962 integers
+first lead change at 26,861, prime number 2,946
 clusters (a region starting before twice the previous end joins it):
     first x       last x  regions   integers
       26861        26862        1          2
@@ -1273,13 +1280,74 @@ clusters (a region starting before twice the previous end joins it):
  6309280709   6403150198     3117   72069430
 18465126293  19033524538     3226  518640600
 longest region: 18,536,693,261 to 18,953,583,238 (416,889,978 integers)
+largest lead of class 1: 2,719 at 18,699,356,297
 ties on 299,027 integers; logarithmic share with class 3 ahead or level on [2, 2e+10]: 0.997965
 E(x) = (pi(x;4,3) - pi(x;4,1)) log x / sqrt x from x = 8: max 2.4134 at 126,227, min -0.4703 at 18,699,356,297
 ```
 
-The longest region is the stretch Bays and Hudson describe. Mod 3 the race never changes
-leader up to 2·10^10 (E stays above 0.0821, reached at 198,589); the first change is known
-to come at 608,981,813,029.
+The longest region is the stretch Bays and Hudson describe. The same command
+with `--limit 1e12` (486.8 s) finds nothing more: the same 6,653 regions in the same six
+clusters, with the class counts at 10^12 equal to OEIS A091098 and A091099
+(18,803,924,340 and 18,803,987,677). Bays and Hudson (1979, "Numerical and graphical description of all axis
+crossing regions for moduli 4 and 8 which occur before 10^12") found the same six, counting
+primes at steps of 10^7 above 10^9 and checking inside a step only where Δ was small; this
+run checks every prime. Mod 3 the race never changes leader up to 2·10^10 (E stays above
+0.0821, reached at 198,589); the first change is known to come at 608,981,813,029.
+
+**The mod 3 crossing.** Bays and Hudson found it on Christmas Day 1976 and published the
+details in 1978 ("Details of the first region of integers x with π3,2(x) < π3,1(x)", Math.
+Comp. 32). Reaching it took a faster sieve. `bounds.segment_primes` now keeps only the
+numbers 6k ± 1, interleaved in one boolean array so that index order is numeric order,
+starts from a tiled pattern with the multiples of 5, 7, 11 and 13 already struck, slices
+out the primes below 2^14 one at a time, and strikes the larger ones in vectorized rounds
+(every prime above 2^14 hits a segment of 2^20 indices at most 32 times, so each round is
+one scatter over the primes that still have a hit left). On one core, on a segment of 2^22
+integers at 6·10^11, that is 2.05 ns per integer against 12.0 ns for the plain sieve, which
+ran a Python-level slice for each of the 63,000 base primes. With the single pass, the mod 4
+race to 2·10^10 went from 34.6 s to 17.6 s on 8 workers and from 27.4 s to 16.6 s on 16
+(same output, bit for bit). A worker alone does a segment of 3·2^20 in about 12 ms; under
+full load it takes several times longer, since every worker allocates fresh numpy arrays
+of a few MB per step and they contend for memory, so 8 workers already get most of the
+speed.
+
+```
+zeta-checker race --mod 3 --height 5000 --limit 1e12 --chart docs/race3.png --region-chart docs/race3_region.png
+pi(x;3,1) and pi(x;3,2) to 1e+12 in 480.7 s on 16 workers (7.69 ns per integer per worker)
+pi(1e+12;3,1) = 18,803,933,520, pi(1e+12;3,2) = 18,803,978,497, pi(1e+12) = 37,607,912,018
+OEIS: 18,803,933,520 and 18,803,978,497, equal: True
+10408 regions where class 1 leads, covering 316,889,212 integers
+first lead change at 608,981,813,029, prime number 23,338,590,792 (Bays-Hudson, OEIS A096630: True)
+clusters (a region starting before twice the previous end joins it):
+     first x        last x  regions   integers
+608981813029  610968213796    10408  316889212
+longest region: 609,186,533,689 to 609,246,218,026 (59,684,338 integers)
+largest lead of class 1: 1,538 at 609,224,663,413
+ties on 572,386 integers; logarithmic share with class 2 ahead or level on [2, 1e+12]: 0.999981
+E(x) = (pi(x;3,2) - pi(x;3,1)) log x / sqrt x from x = 8: max 2.4474 at 344,558,471, min -0.0535 at 609,224,663,413
+```
+
+Three things are checked against numbers computed elsewhere: the class counts at 10^12 (OEIS
+A091115 and A091116), π(10^12) = 37,607,912,018, and the rank of the first crossing prime
+(A096630: the first n primes lean towards 1 mod 3 from n = 23,338,590,792 on). A test walks
+the race from 608,981,813,029 with Δ = 0 just before it and gets the first 19 terms of OEIS
+A306891 (primes p with π(p;3,2) < π(p;3,1)); outside the tests, the same walk matches all
+10,000 terms of its b-file, up to 608,983,924,051. Every one of the 10,408 regions below
+10^12 lies in one stretch, from 608,981,813,029 to 610,968,213,796. The log share of x with
+class 2 ahead is 0.999981 on [2, 10^12], still above the Rubinstein-Sarnak limit 0.999063:
+the whole stretch spans 0.0033 in log x, out of 27.6.
+
+![Δ(x) through the first region where primes 1 mod 3 lead](docs/race3_region.png)
+
+`race.envelope` draws it: it walks the window in segments and keeps the minimum and maximum
+of Δ in each of 1500 bins, starting from Δ at the left end, which is `-race.net` over the
+stretch before the first crossing (Δ is exactly 0 just before 608,981,813,029, since the
+step there is -1 and Δ was not negative before). The stretch is two clusters of regions: one
+ends at 609,340,824,641 and the next starts at 610,704,087,757, 1.36·10^9 later. The same
+run's `--chart` ([docs/race3.png](docs/race3.png)) is the mod 3 version of the chart at the
+end of this section: E(x) to 10^12 with the zero sum from 5,393 zeros. The sum reaches
+-0.107 in the dip near 6.09·10^11 (E itself reaches -0.0535), and it also goes to -0.095
+near 198,500, where E only comes down to 0.082: the truncated sum predicts a crossing there
+that the primes do not make.
 
 **The Rubinstein-Sarnak law.** Under GRH, `E(x) = 1 + 2 Re Σ_{γ>0} x^(iγ)/ρ + O(1/log x)`,
 where the 1 comes from the prime squares, which are all 1 mod 4. Under linear independence
