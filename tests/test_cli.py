@@ -112,6 +112,19 @@ def test_decls_command(fixtures, tmp_path, capsys):
     assert svg.read_text(encoding="utf-8").startswith("<svg")
 
 
+def test_decls_start_and_web(fixtures, tmp_path, capsys):
+    out = tmp_path / "web.json"
+    args = ["decls", str(fixtures / "project"), "--start", "primitive", "--web", str(out)]
+    assert main(args) == 0
+    assert "roots: 1 declarations in primitive" in capsys.readouterr().out
+    body = json.loads(out.read_text(encoding="utf-8"))
+    assert body["roots"] == ["primitive"]
+    assert body["name"][0] == "primitive" and body["parent"][0] == -1
+    assert body["lines"] == [10, 6, 3] and body["refs"] == [[1, 2], [], []]
+    assert main(["decls", str(fixtures / "project"), "--start", "nope"]) == 2
+    assert "not declared: nope" in capsys.readouterr().err
+
+
 def test_manuscript_command(tmp_path, capsys):
     text = tmp_path / "paper.txt"
     text.write_text(
