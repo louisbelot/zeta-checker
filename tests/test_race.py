@@ -126,6 +126,18 @@ def test_single_pass_matches_one_segment():
         assert r.log_below == pytest.approx(whole.log_below, rel=1e-12)
 
 
+def test_envelope_and_net_match_brute_force():
+    _, vals = brute(4, 1, 3, 60_000)
+    lo, hi = 20_011, 60_000
+    assert race.net(4, 1, 3, lo, hi, seg=999) == vals[hi - 1] - vals[lo - 1]
+    for bins, seg in ((40, 999), (7, 1 << 20), (39_989, 5000)):
+        edges, low, high = race.envelope(4, 1, 3, lo, hi, int(vals[lo - 1]), bins, seg=seg)
+        assert edges[0] == lo and edges[-1] == hi
+        for i in range(len(low)):
+            chunk = vals[edges[i] : edges[i + 1]]
+            assert (low[i], high[i]) == (chunk.min(), chunk.max())
+
+
 def test_exact_Pi_is_the_prime_power_sum():
     c = Character(-3)
     x = 5000
