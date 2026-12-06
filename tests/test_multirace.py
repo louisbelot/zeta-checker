@@ -59,8 +59,8 @@ def test_gaussian_orderings_match_the_normal_orthant(normal8, order):
     if len(mu) == 1:
         exact = 0.5 * math.erfc(-mu[0] / math.sqrt(2 * cov[0, 0]))
     else:
-        normal = multivariate_normal(-mu, cov, abseps=1e-10, releps=1e-10, maxpts=10**7)
-        exact = normal.cdf(np.zeros(len(mu)))
+        zero = np.zeros(len(mu))
+        exact = multivariate_normal.cdf(zero, -mu, cov, maxpts=10**7, abseps=1e-10, releps=1e-10)
     assert g.density(order) == pytest.approx(exact, abs=2e-8)
 
 
