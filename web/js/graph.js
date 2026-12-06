@@ -10,7 +10,6 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 let data;
 let t;
 let focus = -1;
-let picked = -1;
 
 function folder(i) {
   const parts = data.at[i].split("/");
@@ -110,13 +109,11 @@ function render() {
   const rects = layout(data, t, focus, W, DEPTH, 1);
   const rows = rects.reduce((m, r) => Math.max(m, r.row + 1), 1);
   const svg = chart(host, W, rows * ROW);
-  svg.id = "icicle-svg";
   const fg = getComputedStyle(document.body).color;
   for (const r of rects) {
     const w = r.x1 - r.x0;
     const g = el("g", {}, svg);
-    const rect = el("rect", { x: r.x0, y: r.row * ROW, width: w, height: ROW - 1, fill: color(r.i) }, g);
-    if (r.i === picked) rect.setAttribute("stroke", fg);
+    el("rect", { x: r.x0, y: r.row * ROW, width: w, height: ROW - 1, fill: color(r.i) }, g);
     const title = el("title", {}, g);
     title.textContent = `${data.name[r.i]}\n${grouped(data.lines[r.i])} lines, ${grouped(data.decls[r.i])} declarations`;
     const label = fit(data.name[r.i], w);
@@ -130,7 +127,6 @@ function render() {
 
 function go(i) {
   focus = i;
-  picked = i;
   crumbs();
   render();
   detail(i);

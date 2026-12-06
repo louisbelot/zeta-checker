@@ -147,17 +147,12 @@ svg.chart {
   font-size: 12px;
 }
 
-svg .axis line,
-svg .grid line {
+svg .axis line {
   stroke: var(--line);
 }
 
 svg .axis text {
   fill: var(--muted);
-}
-
-svg .label {
-  fill: var(--fg);
 }
 
 .facts {
