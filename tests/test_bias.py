@@ -52,6 +52,19 @@ def test_gaussian_law_gives_the_normal_tail():
     assert law.above() == pytest.approx(0.5 * math.erfc(1 / (0.3 * math.sqrt(2))), rel=1e-9)
 
 
+def test_gaussian_cdf():
+    law = bias.Law(np.array([]), 0.09)
+    x = np.array([-0.7, -0.1, 0.0, 0.25, 1.0])
+    exact = [0.5 * math.erfc(-v / (0.3 * math.sqrt(2))) for v in x]
+    assert law.cdf(x) == pytest.approx(exact, abs=1e-12)
+
+
+def test_cdf_is_one_minus_above():
+    law = bias.Law(np.array([0.8, 0.5]), 0.01)
+    for x in (-1.1, -0.3, 0.4):
+        assert law.cdf(x)[0] == pytest.approx(1 - law.above(-x), abs=1e-12)
+
+
 def test_density_matches_an_average_over_angles():
     law = bias.Law(np.array([0.8, 0.5]), 0.01)
     u = 2 * np.pi * np.arange(512) / 512

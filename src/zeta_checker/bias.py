@@ -130,6 +130,18 @@ class Law:
         integral = h * (-mean / 2 + f[:-1].sum() + f[-1] / 2)
         return 0.5 - integral / math.pi
 
+    def cdf(self, x, top: float = 80.0, n: int = 40_000) -> np.ndarray:
+        t = np.linspace(0.0, top, n + 1)[1:]
+        w = np.full(n, top / n)
+        w[-1] /= 2
+        g = w * self.cf(t) / t
+        x = np.atleast_1d(np.asarray(x, dtype=float))
+        out = np.empty(len(x))
+        for i in range(0, len(x), 256):
+            xs = x[i : i + 256]
+            out[i : i + 256] = top / n * xs / 2 + np.sin(np.outer(xs, t)) @ g
+        return 0.5 + out / math.pi
+
     def pdf(self, x, mean: float = 0.0, top: float = 80.0, n: int = 40_000) -> np.ndarray:
         t = np.linspace(0.0, top, n + 1)
         f = np.cos(np.outer(np.asarray(x, dtype=float) - mean, t)) * self.cf(t)
