@@ -45,12 +45,15 @@ def brute(q, a, b, limit):
 def test_scan_matches_brute_force(q, a, b):
     limit = 120_000
     ref, vals = brute(q, a, b, limit)
+    primes = bounds.primes_upto(limit)
     xs = [10, 999, 26861, 100_000, limit]
     for workers, seg in ((1, 1 << 22), (1, 777), (2, 5000)):
         r = race.scan(q, a, b, limit, samples=xs, seg=seg, workers=workers)
         assert r.below == ref["below"]
         assert r.ties == ref["ties"]
         assert r.regions == ref["regions"]
+        assert r.ranks == [int(np.searchsorted(primes, s0)) + 1 for s0, _ in r.regions]
+        assert r.primes == len(primes)
         assert r.log_below == pytest.approx(ref["log_below"], abs=1e-9)
         assert r.samples == {x: int(vals[x]) for x in xs}
         assert r.top[0] == vals.max()
@@ -67,6 +70,25 @@ def test_leech_and_the_first_clusters():
     assert r.regions[0] == (26861, 26863)
     assert [c[0] for c in race.clusters(r.regions)] == [26861, 616841, 12306137]
     assert race.scan(3, 1, 2, 20_000_000).regions == []
+
+
+def test_single_pass_matches_one_segment():
+    whole = race.scan(4, 1, 3, 3_000_000, seg=1 << 23)
+    for workers, seg in ((1, 65_536), (3, 100_003)):
+        r = race.scan(4, 1, 3, 3_000_000, seg=seg, workers=workers)
+        assert (r.regions, r.ranks, r.below, r.ties) == (
+            whole.regions,
+            whole.ranks,
+            whole.below,
+            whole.ties,
+        )
+        assert (r.top, r.bottom, r.e_top, r.e_bottom) == (
+            whole.top,
+            whole.bottom,
+            whole.e_top,
+            whole.e_bottom,
+        )
+        assert r.log_below == pytest.approx(whole.log_below, rel=1e-12)
 
 
 def test_exact_Pi_is_the_prime_power_sum():

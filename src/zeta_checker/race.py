@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import math
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
-from functools import lru_cache
+from contextlib import nullcontext
+from dataclasses import dataclass
+from functools import lru_cache, partial
 
 import numpy as np
 from scipy.special import exp1, expi
@@ -11,25 +12,28 @@ from scipy.special import exp1, expi
 from zeta_checker import bounds
 from zeta_checker.lfunc import Character
 
-SEG = 1 << 22
+SEG = 3 << 20
 E_FROM = 8
 
 
 @dataclass
 class Piece:
-    net: int = 0
-    count_a: int = 0
-    count_b: int = 0
-    below: int = 0
-    ties: int = 0
-    log_below: float = 0.0
-    starts: list[int] = field(default_factory=list)
-    ends: list[int] = field(default_factory=list)
-    top: tuple[int, int] = (0, 2)
-    bottom: tuple[int, int] = (0, 2)
-    e_top: tuple[float, int] = (-math.inf, 0)
-    e_bottom: tuple[float, int] = (math.inf, 0)
-    samples: dict[int, int] = field(default_factory=dict)
+    net: int
+    count_a: int
+    count_b: int
+    primes: int
+    low: int
+    width: np.ndarray
+    logw: np.ndarray
+    top: tuple[int, int]
+    bottom: tuple[int, int]
+    peaks: tuple[np.ndarray, np.ndarray]
+    dips: tuple[np.ndarray, np.ndarray]
+    samples: dict[int, int]
+
+    @property
+    def high(self) -> int:
+        return self.low + len(self.width) - 1
 
 
 @dataclass
@@ -40,10 +44,12 @@ class Race:
     limit: int
     count_a: int
     count_b: int
+    primes: int
     below: int
     ties: int
     log_below: float
     regions: list[tuple[int, int]]
+    ranks: list[int]
     top: tuple[int, int]
     bottom: tuple[int, int]
     e_top: tuple[float, int]
@@ -66,78 +72,121 @@ def _steps(lo: int, hi: int, q: int, a: int, b: int, base) -> tuple[np.ndarray, 
     return p, (r == b).astype(np.int64) - (r == a)
 
 
-def _net(job) -> int:
-    q, a, b, limit, lo, hi = job
-    return int(_steps(lo, hi, q, a, b, _base(limit))[1].sum())
+def _records(lv, left, right, sign: int) -> tuple[np.ndarray, np.ndarray]:
+    m = sign * lv
+    first = np.concatenate(([True], m[1:] > np.maximum.accumulate(m)[:-1]))
+    last = np.concatenate((m[:-1] > np.maximum.accumulate(m[::-1])[::-1][1:], [True]))
+    xs = np.concatenate((left[first], right[last]))
+    o = np.argsort(xs, kind="stable")
+    return np.concatenate((lv[first], lv[last]))[o], xs[o]
 
 
 def _piece(job) -> Piece:
-    q, a, b, limit, lo, hi, v0, xs = job
+    q, a, b, limit, lo, hi, xs = job
     p, st = _steps(lo, hi, q, a, b, _base(limit))
     x = np.concatenate(([lo], p, [hi]))
-    v = v0 + np.concatenate(([0], np.cumsum(st)))
+    lv = np.concatenate(([0], np.cumsum(st)))
     width = np.diff(x)
-    neg = v < 0
-    out = Piece(int(st.sum()), int(np.count_nonzero(st < 0)), int(np.count_nonzero(st > 0)))
-    out.below = int(width[neg].sum())
-    out.ties = int(width[v == 0].sum())
-    out.log_below = float(np.log(x[1:][neg] / x[:-1][neg]).sum())
-    out.starts = [int(t) for t in p[neg[1:] & ~neg[:-1]]]
-    out.ends = [int(t) for t in p[~neg[1:] & neg[:-1]]]
+    low = int(lv.min())
+    k = lv - low
     real = width > 0
-    xr, vr = x[:-1][real], v[real]
-    i, j = int(np.argmax(vr)), int(np.argmin(vr))
-    out.top, out.bottom = (int(vr[i]), int(xr[i])), (int(vr[j]), int(xr[j]))
+    xr, lr = x[:-1][real], lv[real]
+    i, j = int(np.argmax(lr)), int(np.argmin(lr))
     left, right = np.maximum(x[:-1], E_FROM), x[1:] - 1
     keep = real & (right >= left)
-    if keep.any():
-        xe = np.concatenate((left[keep], right[keep])).astype(float)
-        ve = np.tile(v[keep], 2)
-        e = ve * np.log(xe) / np.sqrt(xe)
-        i, j = int(np.argmax(e)), int(np.argmin(e))
-        out.e_top, out.e_bottom = (float(e[i]), int(xe[i])), (float(e[j]), int(xe[j]))
-    if len(xs):
-        k = np.searchsorted(x, xs, side="right") - 1
-        out.samples = {int(s): int(v[i]) for s, i in zip(xs, k, strict=True)}
-    return out
+    none = (np.zeros(0, np.int64), np.zeros(0, np.int64))
+    args = (lv[keep], left[keep], right[keep])
+    return Piece(
+        int(st.sum()),
+        int(np.count_nonzero(st < 0)),
+        int(np.count_nonzero(st > 0)),
+        len(p),
+        low,
+        np.bincount(k, weights=width),
+        np.bincount(k, weights=np.log(x[1:] / x[:-1])),
+        (int(lr[i]), int(xr[i])),
+        (int(lr[j]), int(xr[j])),
+        _records(*args, 1) if keep.any() else none,
+        _records(*args, -1) if keep.any() else none,
+        {
+            int(t): int(lv[n])
+            for t, n in zip(xs, np.searchsorted(x, xs, side="right") - 1, strict=True)
+        },
+    )
+
+
+def _crossings(job) -> tuple[list[int], list[int], list[int]]:
+    q, a, b, limit, lo, hi, v0, before = job
+    p, st = _steps(lo, hi, q, a, b, _base(limit))
+    neg = v0 + np.concatenate(([0], np.cumsum(st))) < 0
+    down = np.flatnonzero(neg[1:] & ~neg[:-1])
+    up = ~neg[1:] & neg[:-1]
+    return p[down].tolist(), p[up].tolist(), (before + down + 1).tolist()
+
+
+def _extreme(cands, v0: int, best: tuple[float, int], sign: int) -> tuple[float, int]:
+    lev, xs = cands
+    if not len(xs):
+        return best
+    xf = xs.astype(float)
+    e = (v0 + lev) * np.log(xf) / np.sqrt(xf)
+    i = int(np.argmax(sign * e))
+    return (float(e[i]), int(xs[i])) if sign * e[i] > sign * best[0] else best
 
 
 def scan(q: int, a: int, b: int, limit: int, samples=(), seg: int = SEG, workers: int = 1) -> Race:
     end = limit + 1
-    cuts = [(lo, min(lo + seg, end)) for lo in range(2, end, seg)]
     xs = np.unique(np.asarray(samples, dtype=np.int64))
-    head = [(q, a, b, limit, lo, hi) for lo, hi in cuts]
-    part = [xs[(xs >= lo) & (xs < hi)] for lo, hi in cuts]
-    if workers > 1:
-        with ProcessPoolExecutor(workers) as ex:
-            v0 = np.concatenate(([0], np.cumsum(list(ex.map(_net, head)))[:-1]))
-            jobs = [(*h, int(v), x) for h, v, x in zip(head, v0, part, strict=True)]
-            pieces = list(ex.map(_piece, jobs))
-    else:
-        pieces, v = [], 0
-        for h, x in zip(head, part, strict=True):
-            pieces.append(_piece((*h, v, x)))
-            v += pieces[-1].net
-    st = [s for pc in pieces for s in pc.starts]
-    en = [e for pc in pieces for e in pc.ends]
+    cuts = [(lo, min(lo + seg, end)) for lo in range(2, end, seg)]
+    jobs = [(q, a, b, limit, lo, hi, xs[(xs >= lo) & (xs < hi)]) for lo, hi in cuts]
+    v = before = count_a = count_b = 0
+    below = ties = log_below = 0.0
+    top, bottom = (-math.inf, 0), (math.inf, 0)
+    e_top, e_bottom = (-math.inf, 0), (math.inf, 0)
+    found, straddle = {}, []
+    with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as ex:
+        run = partial(ex.map, chunksize=max(1, len(jobs) // (64 * workers))) if ex else map
+        for (lo, hi), pc in zip(cuts, run(_piece, jobs), strict=True):
+            level = v + np.arange(pc.low, pc.high + 1)
+            below += pc.width[level < 0].sum()
+            ties += pc.width[level == 0].sum()
+            log_below += pc.logw[level < 0].sum()
+            if v + pc.low < 0 <= v + pc.high:
+                straddle.append((q, a, b, limit, lo, hi, v, before))
+            if v + pc.top[0] > top[0]:
+                top = (v + pc.top[0], pc.top[1])
+            if v + pc.bottom[0] < bottom[0]:
+                bottom = (v + pc.bottom[0], pc.bottom[1])
+            e_top = _extreme(pc.peaks, v, e_top, 1)
+            e_bottom = _extreme(pc.dips, v, e_bottom, -1)
+            found.update({t: v + u for t, u in pc.samples.items()})
+            v += pc.net
+            before += pc.primes
+            count_a += pc.count_a
+            count_b += pc.count_b
+        cross = list(run(_crossings, straddle))
+    st = [t for c in cross for t in c[0]]
+    en = [t for c in cross for t in c[1]]
     if len(en) < len(st):
         en.append(end)
     return Race(
-        q,
-        a,
-        b,
-        limit,
-        sum(pc.count_a for pc in pieces),
-        sum(pc.count_b for pc in pieces),
-        sum(pc.below for pc in pieces),
-        sum(pc.ties for pc in pieces),
-        sum(pc.log_below for pc in pieces),
-        list(zip(st, en, strict=True)),
-        max((pc.top for pc in pieces), key=lambda t: t[0]),
-        min((pc.bottom for pc in pieces), key=lambda t: t[0]),
-        max((pc.e_top for pc in pieces), key=lambda t: t[0]),
-        min((pc.e_bottom for pc in pieces), key=lambda t: t[0]),
-        {k: v for pc in pieces for k, v in pc.samples.items()},
+        q=q,
+        a=a,
+        b=b,
+        limit=limit,
+        count_a=count_a,
+        count_b=count_b,
+        primes=before,
+        below=int(below),
+        ties=int(ties),
+        log_below=float(log_below),
+        regions=list(zip(st, en, strict=True)),
+        ranks=[r for c in cross for r in c[2]],
+        top=top,
+        bottom=bottom,
+        e_top=e_top,
+        e_bottom=e_bottom,
+        samples=found,
     )
 
 
