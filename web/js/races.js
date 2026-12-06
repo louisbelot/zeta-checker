@@ -178,8 +178,8 @@ function show(r) {
     `has a limiting distribution in log x. Its characteristic function is a product of Bessel functions ` +
     `J0(2t/|ρ|) over the zeros, inverted here numerically, with the zeros above ${r.height} replaced by a ` +
     `Gaussian of the right variance. The grey histogram is the exact E(x) from the sieve. It sits to the ` +
-    `right of the law because the law is a limit: the prime squares add ½π(√x) log x / √x = 1 + 2/log x + ` +
-    `8/log²x + ..., and only the 1 survives. A least-squares fit of exact minus zero sum over the samples ` +
+    `right of the law because the law is a limit: the prime squares add ½π(√x) log x / √x ≈ 1 + 2/log x + ` +
+    `8/log²x, and only the 1 survives. A least-squares fit of exact minus zero sum over the samples ` +
     `gives ${r.offset[0].toFixed(2)}/log x ${r.offset[1] < 0 ? "-" : "+"} ${Math.abs(r.offset[1]).toFixed(3)}.`;
   $("cluster-text").textContent = r.regions
     ? `${grouped(r.regions)} stretches where class ${r.a} is ahead, grouped into clusters (a stretch that ` +
