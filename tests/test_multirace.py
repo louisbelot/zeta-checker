@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from scipy.stats import multivariate_normal
 
-from zeta_checker import bias, lfunc, multirace
+from zeta_checker import bias, bounds, lfunc, multirace
 
 
 @pytest.fixture(scope="module")
@@ -91,3 +91,40 @@ def test_four_way_race_mod_8(game8):
 def test_three_way_symmetry_mod_8(game8):
     assert game8.density((3, 5, 7)) == pytest.approx(game8.density((7, 5, 3)), abs=1e-10)
     assert game8.density((3, 5, 7)) != pytest.approx(1 / 6, abs=0.01)
+
+
+def brute(q, limit):
+    classes = multirace.units(q)
+    p = bounds.primes_upto(limit)
+    v = np.zeros(len(classes), dtype=int)
+    log, first, k = {}, {}, 0
+    for x in range(2, limit + 1):
+        while k < len(p) and p[k] == x:
+            if x % q in classes:
+                v[classes.index(x % q)] += 1
+            k += 1
+        if len(set(v.tolist())) < len(v):
+            key = None
+        else:
+            key = tuple(classes[i] for i in np.argsort(-v))
+            first.setdefault(key, x)
+        log[key] = log.get(key, 0.0) + math.log((x + 1) / x)
+    return v, log, first
+
+
+def test_scan_matches_brute_force():
+    limit = 30_000
+    v, log, first = brute(8, limit)
+    for workers, seg in ((1, 1 << 22), (1, 999), (2, 4000)):
+        s = multirace.scan(8, limit, seg=seg, workers=workers)
+        assert s.counts == tuple(v.tolist())
+        assert s.first == first
+        assert s.ties == pytest.approx(log[None], abs=1e-9)
+        for o in permutations((1, 3, 5, 7)):
+            assert s.log[o] == pytest.approx(log.get(o, 0.0), abs=1e-9)
+
+
+def test_first_time_class_1_is_not_last_mod_8():
+    s = multirace.scan(8, 600_000_000, workers=4)
+    late = {o: x for o, x in s.first.items() if o[-1] != 1}
+    assert late == {(7, 3, 1, 5): 588_067_889}
