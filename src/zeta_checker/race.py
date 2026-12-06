@@ -136,6 +136,34 @@ def leaders(q: int, a: int, b: int, lo: int, hi: int, v0: int) -> np.ndarray:
     return p[v0 + np.cumsum(st) < 0]
 
 
+def net(q: int, a: int, b: int, lo: int, hi: int, seg: int = SEG) -> int:
+    base = bounds.primes_upto(math.isqrt(hi) + 1)
+    return sum(int(_steps(s, min(s + seg, hi), q, a, b, base)[1].sum()) for s in range(lo, hi, seg))
+
+
+def envelope(q: int, a: int, b: int, lo: int, hi: int, v0: int, bins: int, seg: int = SEG):
+    edges = np.unique(np.linspace(lo, hi, bins + 1).astype(np.int64))
+    low = np.full(len(edges) - 1, np.iinfo(np.int64).max)
+    high = np.full(len(edges) - 1, np.iinfo(np.int64).min)
+    base = bounds.primes_upto(math.isqrt(hi) + 1)
+    v = v0
+    for s in range(lo, hi, seg):
+        e = min(s + seg, hi)
+        p, st = _steps(s, e, q, a, b, base)
+        xs = np.concatenate(([s], p))
+        vals = v + np.concatenate(([0], np.cumsum(st)))
+        v = int(vals[-1])
+        if len(p) and p[0] == s:
+            xs, vals = xs[1:], vals[1:]
+        inside = edges[(edges >= s) & (edges < e)]
+        k = np.searchsorted(xs, inside, side="right") - 1
+        xs, vals = np.concatenate((xs, inside)), np.concatenate((vals, vals[k]))
+        ids = np.searchsorted(edges, xs, side="right") - 1
+        np.minimum.at(low, ids, vals)
+        np.maximum.at(high, ids, vals)
+    return edges, low, high
+
+
 def _extreme(cands, v0: int, best: tuple[float, int], sign: int) -> tuple[float, int]:
     lev, xs = cands
     if not len(xs):
