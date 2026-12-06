@@ -1227,3 +1227,72 @@ tests). test_multirace takes about 35 s, test_inequity about 27 s.
 
 Next: the mod 3 crossing at 608,981,813,029 with a faster sieve, and the same machinery on
 Fiorilli-Martin's larger moduli (their q = 163 and 420 tables) once the zero counts scale.
+
+## 2026-12-06
+
+The mod 3 race to 10^12, and the first lead change at 608,981,813,029 (Bays and Hudson,
+1978).
+
+**Sieve.** The old `segment_primes` struck every base prime with its own numpy slice. Near
+6·10^11 there are 63,000 base primes, so a segment of 2^22 cost 12 ns per integer, nearly
+all of it Python overhead. The new one works on the numbers 6k + 1 and 6k + 5 only, stored
+interleaved (index 2j is 6(k0 + j) + 1, index 2j + 1 is 6(k0 + j) + 5), so index order is
+numeric order and a prime p steps by 2p in each class. The first multiple in class c comes
+from p·m ≡ c (mod 6), i.e. m ≡ c·p (mod 6), since p² ≡ 1. Multiples of 5, 7, 11 and 13 come
+from a tiled pattern of 2·5005 entries (30030 integers); primes below 2^14 get one slice per
+class; the rest are struck in rounds, each round one scatter over the primes whose next
+index is still inside the segment. Measured on one core at 6·10^11: 2.05 ns per integer with
+2^22-integer segments (12.0 before), 1.6 at 12.6M. Tests compare it with a plain sieve on
+edge windows (0..1, 13..18, 289, 30029..30031) and on 12 random windows up to 10^12, and on
+the product of the two largest primes below 10^6.
+
+**Single pass.** The old scan sieved everything twice: once for the net change per segment,
+then again with the starting value known. Now a worker reports its segment relative to level
+0 and the parent shifts it:
+
+- integers and log measure per level (bincount), so `below` and `ties` are sums over the
+  levels under and at `-Δ0`;
+- local max and min of the walk with their first x;
+- the record points for E(x) = Δ log x / √x. For Δ > 0 the maximum is at a point where the
+  walk first reaches a new high (any later point at the same or a lower level has a smaller
+  log x / √x); for Δ < 0 it is at the last point that stands strictly above everything to
+  its right. The minimum uses the same with lows. That is a few hundred candidates per
+  segment, and when the best value is 0 the first candidate in x order matches the brute
+  force's choice;
+- samples as local levels.
+
+Region boundaries cannot be shifted after the fact, so segments with `low + Δ0 < 0 <= high +
+Δ0` are sieved a second time with the offset known (`_crossings`), which also gives the rank
+π(s) of every region start. Only segments inside the 2·10^9-wide stretch can qualify, a few
+hundred at most. The brute-force test passes unchanged at segment sizes 777, 5000 and 2^22,
+plus a new test that 64K and 100,003 segments give exactly what one segment gives.
+
+Throughput, mod 4 to 2·10^10, same output as before: 34.6 s to 17.6 s on 8 workers, 27.4 s
+to 16.6 s on 16. Less than the sieve gain because the workers slow each other down: a
+segment of 3·2^20 takes 12 ms alone and several times that with 16 running (a 12.6M segment:
+40 ms alone, 159 ms under load), which looks like allocation and memory traffic (each step
+makes a fresh array of a few MB). Segment sizes from 393K to 12.6M at 6·10^11: 3.1M was best
+with 16 workers (6.5 s per 10^10), 12.6M best with 8 (6.9 s); smaller segments pay
+per-segment costs over all 63,000 base primes. Ideas for later: carry the base-prime offsets
+across consecutive segments in one worker, and reuse buffers.
+
+**Results.** `race --mod 3 --limit 1e12`: 480.7 s on 16 workers. π(10^12) = 37,607,912,018,
+the class counts equal OEIS A091115/A091116 (18,803,933,520 and 18,803,978,497), and the
+first region starts at 608,981,813,029, prime number 23,338,590,792, which is A096630's
+first term. 10,408 regions in one stretch up to 610,968,213,796, 316,889,212 integers in
+all, longest 609,186,533,689 to 609,246,218,026; the largest lead of class 1 is 1,538 at
+609,224,663,413. Walking from 608,981,813,029 with Δ = 0 (`race.leaders`) reproduces all
+10,000 terms of A306891's b-file; the test keeps the first 19. `race --mod 4 --limit 1e12`
+(486.8 s) finds exactly the six clusters already seen below 2·10^10, as Bays and Hudson
+(1979) reported from sampled counts, and the class counts match A091098/A091099.
+
+The chart of the stretch (`--region-chart`, `race.envelope`) bins Δ into 1500 min/max pairs
+over the stretch plus a quarter on each side; the starting value is `-race.net` over the
+lead-in, using Δ = 0 just before the first crossing. Two clusters, 1.36·10^9 apart. The zero
+sum from 5,393 zeros goes to -0.107 in the dip and to -0.095 near 198,500, where the primes
+stay at E = 0.082.
+
+Tests: 656 pass (641 before).
+
+Next: the same single-pass scan for the multi-way races (`multirace` still sieves twice),
+and Fiorilli-Martin's larger moduli once the zero counts scale.
