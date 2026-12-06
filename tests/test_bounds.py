@@ -19,6 +19,40 @@ def test_segmented_sieve_matches_plain_sieve():
     assert np.array_equal(got[got <= 10**5], bounds.primes_upto(10**5))
 
 
+def plain_segment(lo, hi):
+    s = np.ones(hi - lo, dtype=bool)
+    for p in bounds.primes_upto(math.isqrt(hi) + 1):
+        p = int(p)
+        s[max(p * p, -(-lo // p) * p) - lo :: p] = False
+    s[: max(0, 2 - lo)] = False
+    return np.flatnonzero(s) + lo
+
+
+@pytest.mark.parametrize(
+    "lo,hi",
+    [(0, 1), (1, 2), (2, 3), (0, 30), (5, 14), (13, 18), (289, 290), (30029, 30031), (0, 200_000)],
+)
+def test_wheel_sieve_edges(lo, hi):
+    base = bounds.primes_upto(math.isqrt(hi) + 1)
+    assert np.array_equal(bounds.segment_primes(lo, hi, base), plain_segment(lo, hi))
+
+
+def test_wheel_sieve_far_out():
+    rng = np.random.default_rng(7)
+    for lo, w in zip(rng.integers(10**9, 10**12, 12), rng.integers(1, 300_000, 12), strict=True):
+        lo, hi = int(lo), int(lo + w)
+        base = bounds.primes_upto(math.isqrt(hi) + 1)
+        assert np.array_equal(bounds.segment_primes(lo, hi, base), plain_segment(lo, hi))
+
+
+def test_wheel_sieve_hits_big_primes_once():
+    p, q = 999_983, 999_979
+    lo = p * q - 50
+    got = bounds.segment_primes(lo, lo + 100, bounds.primes_upto(10**6))
+    assert p * q not in got
+    assert np.array_equal(got, plain_segment(lo, lo + 100))
+
+
 @pytest.mark.parametrize("k", sorted(PI_OF_TEN))
 def test_prime_counts_match_the_table(k):
     assert bounds.scan(10**k, seg=1 << 12).totals["pi"] == PI_OF_TEN[k]

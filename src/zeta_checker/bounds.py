@@ -43,17 +43,46 @@ def primes_upto(n: int) -> np.ndarray:
     return np.flatnonzero(s)
 
 
+WHEEL = 5 * 7 * 11 * 13
+SMALL = 1 << 14
+
+
+def _wheel_pattern() -> np.ndarray:
+    k = np.arange(WHEEL, dtype=np.int64)
+    x = np.stack((6 * k + 1, 6 * k + 5), axis=1).ravel()
+    return (x % 5 != 0) & (x % 7 != 0) & (x % 11 != 0) & (x % 13 != 0)
+
+
+PATTERN = _wheel_pattern()
+
+
 def segment_primes(lo: int, hi: int, base: np.ndarray) -> np.ndarray:
-    s = np.ones(hi - lo, dtype=bool)
-    for p in base:
-        p = int(p)
-        if p * p >= hi:
-            break
-        start = max(p * p, -(-lo // p) * p)
-        s[start - lo :: p] = False
-    if lo < 2:
-        s[: 2 - lo] = False
-    return np.flatnonzero(s) + lo
+    k0, k1 = lo // 6, (hi + 5) // 6
+    n = 2 * (k1 - k0)
+    off = 2 * (k0 % WHEEL)
+    s = np.tile(PATTERN, (off + n) // len(PATTERN) + 1)[off : off + n]
+    if k0 == 0:
+        s[0] = False
+    P = base[(base >= 17) & (base * base < hi)].astype(np.int64)
+    m0 = np.maximum(P, -(-lo // P))
+    small = P < SMALL
+    for c, e in ((1, 0), (5, 1)):
+        m = m0 + (c * P - m0) % 6
+        idx = 2 * ((P * m - c) // 6 - k0) + e
+        step = 2 * P
+        for i, st in zip(idx[small].tolist(), step[small].tolist(), strict=True):
+            s[i::st] = False
+        i, st = idx[~small], step[~small]
+        while i.size:
+            keep = i < n
+            i, st = i[keep], st[keep]
+            s[i] = False
+            i = i + st
+    nz = np.flatnonzero(s)
+    x = 6 * (k0 + (nz >> 1)) + 1 + 4 * (nz & 1)
+    x = x[(x >= lo) & (x < hi)]
+    head = [p for p in (2, 3, 5, 7, 11, 13) if lo <= p < hi]
+    return np.concatenate((np.array(head, dtype=np.int64), x)) if head else x
 
 
 def higher_powers(n: int) -> tuple[np.ndarray, np.ndarray]:
