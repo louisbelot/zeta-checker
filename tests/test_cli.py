@@ -4,6 +4,7 @@ import math
 import shutil
 import tarfile
 
+import numpy as np
 import pytest
 
 from zeta_checker.cli import main
@@ -123,6 +124,12 @@ def test_decls_start_and_web(fixtures, tmp_path, capsys):
     assert body["lines"] == [10, 6, 3] and body["refs"] == [[1, 2], [], []]
     assert main(["decls", str(fixtures / "project"), "--start", "nope"]) == 2
     assert "not declared: nope" in capsys.readouterr().err
+
+    web = tmp_path / "web"
+    args = ["pages", "--graph", str(out), "--out", str(web), "--graph-source", "https://x/blob/v1"]
+    assert main(args) == 0
+    page = json.loads((web / "graph.json").read_text(encoding="utf-8"))
+    assert page == body | {"source": "https://x/blob/v1"}
 
 
 def test_manuscript_command(tmp_path, capsys):
@@ -284,6 +291,10 @@ def test_bias_command(tmp_path, capsys):
     assert png.exists()
 
 
+def trapezoid(y, x):
+    return float(np.sum((y[1:] + y[:-1]) * np.diff(x)) / 2)
+
+
 def test_race_command(tmp_path, capsys):
     png, out, zoom = tmp_path / "race.png", tmp_path / "race.json", tmp_path / "zoom.png"
     args = ["race", "--mod", "4", "--height", "300", "--limit", "2e6", "--points", "200"]
@@ -303,6 +314,16 @@ def test_race_command(tmp_path, capsys):
     a, b, _ = body["counts"]
     assert body["curve"]["x"][-1] == 2_000_000
     assert body["curve"]["E"][-1] == pytest.approx((b - a) * math.log(2e6) / math.sqrt(2e6))
+
+    assert main(["pages", "--race", str(out), "--out", str(tmp_path / "web")]) == 0
+    assert "race4.json" in capsys.readouterr().out
+    page = json.loads((tmp_path / "web" / "race4.json").read_text(encoding="utf-8"))
+    assert page["first"] == [26861, 2946] and page["clusters"][0][0] == 26861
+    assert page["zeros"] == 203 and 0 <= page["excess"] < 1
+    u, pdf = np.array(page["law"]["u"]), np.array(page["law"]["pdf"])
+    assert len(u) == 401
+    assert trapezoid(pdf, u) == pytest.approx(1, abs=2e-3)
+    assert trapezoid(pdf[u <= 0], u[u <= 0]) == pytest.approx(1 - page["density"], abs=1e-3)
 
 
 def test_multirace_command(tmp_path, capsys):
@@ -341,6 +362,17 @@ def test_inequity_command(tmp_path, capsys):
         (8, 7),
     }
     assert png.exists()
+
+    assert main(["pages", "--inequity", str(out), "--out", str(tmp_path / "web")]) == 0
+    page = json.loads((tmp_path / "web" / "inequity.json").read_text(encoding="utf-8"))
+    assert [m["q"] for m in page["moduli"]] == [3, 4, 5, 7, 8]
+    by_q = {m["q"]: m for m in page["moduli"]}
+    assert [r[0] for r in by_q[8]["races"]] == [3, 5, 7] and by_q[8]["rho"] == 4
+    exact = {(r["q"], r["a"]): r["delta"] for r in body["races"]}
+    for m in page["moduli"]:
+        for a, _, delta, *series in m["races"]:
+            assert delta == pytest.approx(exact[m["q"], a], abs=1e-7)
+            assert len(series) == 4
 
 
 def test_grh_command(tmp_path, capsys):
