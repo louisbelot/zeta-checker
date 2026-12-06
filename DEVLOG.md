@@ -1296,3 +1296,64 @@ Tests: 656 pass (641 before).
 
 Next: the same single-pass scan for the multi-way races (`multirace` still sieves twice),
 and Fiorilli-Martin's larger moduli once the zero counts scale.
+
+## 2026-12-06, later
+
+Browser pages on GitHub Pages: the prime races and a declaration graph.
+
+**Data path.** The pages draw JSON the commands already write; nothing is computed in the
+browser but the layout. `race --json` now carries the 4,000 samples of E(x) with the zero
+sum at the same points, the law on its 801-point grid, ties, the extremes of E and the
+worker count (`e_top` held numpy integers before, which `json.dump` rejects). A new
+`pages` command shrinks race, inequity and decls outputs into `web/data`: the law thinned
+to 401 points, regions folded into clusters, floats rounded. 1.5 MB in all, 1.3 MB of it
+the graph. `data/` stays ignored, with `!/web/data/` as the one exception.
+
+**Races to 10^12, again.** Both moduli rerun with the new fields: 492.1 s for mod 3 and
+478.8 s for mod 4 on 16 workers, counts equal to OEIS, first lead changes at
+608,981,813,029 and 26,861. The page shows E(x) against 1 + 2 Re Σ x^(iγ)/ρ with the
+stretches where the squares lead shaded, and the law against a histogram of E. The
+histogram sits right of the law in both races. That is the prime squares: they contribute
+½π(√x) log x / √x ≈ 1 + 2/log x + 8/log²x, and the law only keeps the 1. A least-squares
+fit of exact minus zero sum on (1/log x, 1) gives 1.985/log x + 0.031 for mod 3 and
+1.624/log x + 0.052 for mod 4; for mod 3 the mean gap over blocks of three decades is 0.23, 0.15 and 0.10 for
+10^3 to 10^6, 10^6 to 10^9 and 10^9 to 10^12, against 2/log x averaging 0.20, 0.12, 0.08.
+`pages` stores the fit and the page quotes it instead of hiding the gap.
+
+The inequity part rebuilds all 382 δ(q;a,1) (470 characters, zeros to 500 in 179 s) as a
+scatter with a per-modulus table of the Fiorilli-Martin series errors at K = 0 to 3. The
+published-data test checks every Table 8 row with q ≤ 50 against the file to 1.5e-6 and
+that the most biased race is δ(24;5,1) = 0.9999875.
+
+**Declaration graph.** `decls --start NAME...` starts the walk at declarations instead of
+modules, and `--web` writes the dominator tree in preorder as columns (name, kind, file and
+line, own lines, dominated lines and declarations, parent index) plus each node's
+references restricted to the exported nodes. `--web-min-lines` drops subtrees below a
+floor; the page reports what was dropped as the gap between a node's lines and its own
+plus its children's. The page is an icicle: a node's width is the lines it dominates, the
+children are laid left to right in decreasing size, and the loop stops at the first child
+under a pixel since they are sorted. A click zooms, the side panel lists uses and used-by
+with links into Mathlib at the tag, and a search box finds any name.
+
+What to publish took a decision. The downloaded development's graph stays local with the
+rest of the audit; the public demo is Mathlib v4.33.1 (Apache-2.0) from the local copy.
+`RiemannHypothesis` alone reaches 32 declarations, all definitions. From it plus
+`riemannZeta_ne_zero_of_one_le_re` and `riemannZeta_one_sub`: 263,357 declarations parsed in
+8,852 files in 103 s, 10,684 reached, 71,197 lines. Shared at the top:
+`Real.Gamma_one_half_eq` (10,130 lines) and `HurwitzZeta.hurwitzEvenFEPair` (8,342, of which
+5,244 under the Jacobi theta functional equation). The nonvanishing theorem dominates
+6,414 lines and 6,162 of them sit under `riemannZeta_one`, because Mathlib gives ζ(1) the
+value (γ - log 4π)/2 and the theorem covers s = 1, which needs the asymptotics at the pole.
+
+**Checks.** The preview server was not available here, so the pages were rendered with
+headless Edge on file:// with file access enabled and the screenshots read: one axis label
+came out at x = 0 (the decade wrapper had no range) and the root view labels showed name
+tails; both fixed. `node --test` in `web/` covers the scales, ticks, histogram, bisect and
+the icicle layout, search and pruned-line counts (14 tests; CI runs them in a `web` job and
+before every deploy). Python: the `web` export's invariants (preorder parents, dominated
+lines = own + children, refs inside the export), `--start` on the fixture project,
+`pages` on the race and inequity CLI outputs (E at the limit equal to the counts, the law
+integrating to 1 and its mass below 0 equal to 1 - δ), and the published files.
+
+Next: the challenge library's own graph as a second dataset on the graph page, and the
+single-pass scan for `multirace`.
