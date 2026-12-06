@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
 from functools import cached_property
-from itertools import combinations, pairwise
+from itertools import combinations, pairwise, permutations
 
 import numpy as np
 from scipy.interpolate import CubicHermiteSpline
 
-from zeta_checker import bias, lfunc
+from zeta_checker import bias, bounds, lfunc
+from zeta_checker.race import SEG, _base
 
 MODULI = {8: (-4, 8, -8), 12: (-4, -3, 12)}
 PUBLISHED = {
@@ -202,3 +204,92 @@ def game(q: int, zeros: dict[int, np.ndarray]) -> Game:
     for d in MODULI[q]:
         laws.append(Marginal(bias.Law.of(zeros[d], lfunc.Character(d).variance())))
     return Game(q, tuple(laws))
+
+
+@dataclass
+class Tally:
+    net: np.ndarray
+    log: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    first: dict[int, int] = field(default_factory=dict)
+
+
+@dataclass
+class Scan:
+    q: int
+    classes: tuple[int, ...]
+    limit: int
+    counts: tuple[int, ...]
+    log: dict[tuple[int, ...], float]
+    ties: float
+    first: dict[tuple[int, ...], int]
+
+    def share(self, order) -> float:
+        return self.log.get(tuple(order), 0.0) / math.log((self.limit + 1) / 2)
+
+
+def _codes(classes) -> tuple[list[tuple[int, int]], dict[int, tuple[int, ...]]]:
+    pairs = list(combinations(range(len(classes)), 2))
+    table = {}
+    for perm in permutations(range(len(classes))):
+        rank = {k: i for i, k in enumerate(perm)}
+        code = sum(1 << j for j, (u, v) in enumerate(pairs) if rank[u] < rank[v])
+        table[code] = tuple(classes[k] for k in perm)
+    return pairs, table
+
+
+def _steps(q, classes, lo, hi, base) -> tuple[np.ndarray, np.ndarray]:
+    p = bounds.segment_primes(lo, hi, base)
+    return p, (p[:, None] % q == np.asarray(classes)).astype(np.int64)
+
+
+def _net(job) -> np.ndarray:
+    q, classes, limit, lo, hi = job
+    return _steps(q, classes, lo, hi, _base(limit))[1].sum(axis=0)
+
+
+def _tally(job) -> Tally:
+    q, classes, limit, lo, hi, v0 = job
+    p, st = _steps(q, classes, lo, hi, _base(limit))
+    x = np.concatenate(([lo], p, [hi])).astype(float)
+    v = v0 + np.vstack((np.zeros((1, len(classes)), np.int64), np.cumsum(st, axis=0)))
+    pairs, _ = _codes(classes)
+    code = np.zeros(len(v), dtype=np.int64)
+    tie = np.zeros(len(v), dtype=bool)
+    for j, (u, w) in enumerate(pairs):
+        code |= (v[:, u] > v[:, w]).astype(np.int64) << j
+        tie |= v[:, u] == v[:, w]
+    code = np.where(tie, 1 << len(pairs), code)
+    width = np.log(x[1:] / x[:-1])
+    real = x[1:] > x[:-1]
+    out = Tally(st.sum(axis=0))
+    out.log = np.bincount(code[real], weights=width[real], minlength=(1 << len(pairs)) + 1)
+    seen, at = np.unique(code[real], return_index=True)
+    out.first = {int(k): int(x[:-1][real][i]) for k, i in zip(seen, at, strict=True)}
+    return out
+
+
+def scan(q: int, limit: int, classes=None, seg: int = SEG, workers: int = 1) -> Scan:
+    classes = tuple(classes or units(q))
+    end = limit + 1
+    cuts = [(lo, min(lo + seg, end)) for lo in range(2, end, seg)]
+    head = [(q, classes, limit, lo, hi) for lo, hi in cuts]
+    if workers > 1:
+        with ProcessPoolExecutor(workers) as ex:
+            nets = list(ex.map(_net, head))
+            v0 = np.cumsum([np.zeros(len(classes), np.int64), *nets[:-1]], axis=0)
+            tallies = list(ex.map(_tally, [(*h, v) for h, v in zip(head, v0, strict=True)]))
+    else:
+        tallies, v = [], np.zeros(len(classes), np.int64)
+        for h in head:
+            tallies.append(_tally((*h, v)))
+            v = v + tallies[-1].net
+    pairs, table = _codes(classes)
+    total = sum(t.log for t in tallies)
+    first = {}
+    for t in tallies:
+        for k, x in t.first.items():
+            if k in table and table[k] not in first:
+                first[table[k]] = x
+    counts = tuple(int(n) for n in sum(t.net for t in tallies))
+    log = {order: float(total[k]) for k, order in table.items()}
+    return Scan(q, classes, limit, counts, log, float(total[1 << len(pairs)]), first)
