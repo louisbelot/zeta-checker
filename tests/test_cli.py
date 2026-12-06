@@ -1,5 +1,6 @@
 import io
 import json
+import math
 import shutil
 import tarfile
 
@@ -286,6 +287,9 @@ def test_race_command(tmp_path, capsys):
     assert round(body["density"], 4) == 0.9959
     assert len(body["explicit"]) == 3
     assert png.exists() and zoom.exists()
+    a, b, _ = body["counts"]
+    assert body["curve"]["x"][-1] == 2_000_000
+    assert body["curve"]["E"][-1] == pytest.approx((b - a) * math.log(2e6) / math.sqrt(2e6))
 
 
 def test_multirace_command(tmp_path, capsys):

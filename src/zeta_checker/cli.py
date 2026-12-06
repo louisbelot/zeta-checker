@@ -1199,28 +1199,39 @@ def cmd_race(args) -> int:
     print("at the middle of the widest prime gap after 10^j; formula minus primes with m zeros")
     print(table(rows, ["x", "Pi(x, chi)", *(f"m = {m}" for m in ks)]))
 
+    xs = grid.astype(float)
+    e = np.array([rs.samples[int(x)] for x in grid]) * np.log(xs) / np.sqrt(xs)
+    pred = -bias.zero_sum(np.log(xs), g)
+    u = np.linspace(-1.2, 3.2, 801)
+    pdf = law.pdf(u, 1.0)
     body = {
+        "q": q,
+        "a": a,
+        "b": b,
+        "limit": limit,
         "certificate": asdict(cert),
         "zeros": [[float(x), float(y)] for x, y in zip(run.lo[:k], run.hi[:k], strict=True)],
         "variance": var,
         "density": delta,
         "seconds": secs,
+        "workers": args.workers,
         "counts": [rs.count_a, rs.count_b, rs.primes],
         "regions": rs.regions,
         "ranks": rs.ranks,
         "below": rs.below,
+        "ties": int(rs.ties),
         "log_density": rs.log_density,
+        "e_top": [float(rs.e_top[0]), int(rs.e_top[1])],
+        "e_bottom": [float(rs.e_bottom[0]), int(rs.e_bottom[1])],
         "explicit": rows,
+        "curve": {"x": grid.tolist(), "E": e.tolist(), "pred": pred.tolist()},
+        "law": {"u": u.tolist(), "pdf": pdf.tolist()},
     }
     dump(args.json, body)
     if args.chart:
         from zeta_checker import charts
 
-        xs = np.array(sorted(x for x in rs.samples if x in set(grid.tolist())), dtype=float)
-        e = np.array([rs.samples[int(x)] for x in xs]) * np.log(xs) / np.sqrt(xs)
-        pred = -bias.zero_sum(np.log(xs), g)
-        u = np.linspace(-1.2, 3.2, 801)
-        charts.race(q, a, b, xs, e, pred, k, u, law.pdf(u, 1.0), delta, args.chart)
+        charts.race(q, a, b, xs, e, pred, k, u, pdf, delta, args.chart)
         print(f"wrote {args.chart}")
     return 0
 
