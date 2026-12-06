@@ -9,6 +9,7 @@ import sys
 import time
 from collections import Counter
 from dataclasses import asdict
+from itertools import combinations, permutations
 from pathlib import Path
 
 import mpmath
@@ -34,12 +35,14 @@ from zeta_checker import (
     grh,
     hatches,
     imports,
+    inequity,
     judge,
     lake,
     lfunc,
     li,
     lowzeros,
     manuscript,
+    multirace,
     nicolas,
     pdftext,
     race,
@@ -1193,6 +1196,188 @@ def cmd_race(args) -> int:
     return 0
 
 
+def _orders(q: int, r: int) -> list[tuple[int, ...]]:
+    return [o for s in combinations(multirace.units(q), r) for o in permutations(s)]
+
+
+def cmd_multirace(args) -> int:
+    q = args.mod
+    t = time.perf_counter()
+    zeros = {}
+    for d in multirace.MODULI[q]:
+        run, certs = lfunc.count_zeros(lfunc.Character(d), args.height)
+        cert = certs[0]
+        print(f"L(s, chi_{d}): N({cert.t0:g}) = {cert.count}, certified: {cert.certified}")
+        if not cert.certified:
+            return 1
+        zeros[d] = run.ordinates[: cert.count]
+    game = multirace.game(q, zeros)
+    pub = multirace.PUBLISHED[q]
+    dens = {o: game.pair(*o) for o in _orders(q, 2)}
+    for r in (3, 4):
+        dens |= {o: game.density(o) for o in _orders(q, r)}
+    print(f"{time.perf_counter() - t:.1f} s for the zeros and {len(dens)} densities")
+
+    four = [o for o in dens if len(o) == 4]
+    total = sum(dens[o] for o in four)
+    drift = max(
+        abs(sum(dens[o] for o in four if o.index(a) < o.index(b)) - dens[(a, b)])
+        for a, b in _orders(q, 2)
+    )
+    print(f"sum of the {len(four)} four-way densities minus 1: {total - 1:+.1e}")
+    print(f"four-way densities summed to each pair, against the 1-D pair integral: {drift:.1e}")
+    rows = [
+        (multirace.name(o), f"{dens[o]:.7f}", f"{pub[o]:.7f}", f"{dens[o] - pub[o]:+.1e}")
+        for o in dens
+        if o in pub
+    ]
+    print(f"\nagainst Feuerverger-Martin 2000 ({len(rows)} published values)")
+    print(table(rows, ["order", "delta", "published", "diff"]))
+    worst = max((abs(dens[o] - pub[o]) for o in pub), default=0.0)
+    print(f"largest difference {worst:.1e}")
+
+    t = time.perf_counter()
+    limit = int(args.limit)
+    sc = multirace.scan(q, limit, workers=args.workers)
+    print(f"\npi(x;{q},a) for a in {sc.classes} to {limit:.3g} in {time.perf_counter() - t:.1f} s")
+    print(f"counts {', '.join(f'{n:,}' for n in sc.counts)}")
+    rows = []
+    for o in sorted(four, key=lambda o: -dens[o]):
+        seen = sc.first.get(o)
+        rows.append(
+            (
+                multirace.name(o),
+                f"{dens[o]:.7f}",
+                f"{sc.share(o):.4f}",
+                f"{seen:,}" if seen else "never",
+            )
+        )
+    print(f"\nfour-way orderings: density under GRH and LI, log share of [2, {limit:.3g}]")
+    print(table(rows, ["order", "delta", "observed", "first x"]))
+    print(f"ties: log share {sc.ties / math.log((limit + 1) / 2):.4f}")
+
+    body = {
+        "counts": {d: len(z) for d, z in zeros.items()},
+        "densities": {multirace.name(o): v for o, v in dens.items()},
+        "published": worst,
+        "sum": total,
+        "scan": {
+            "limit": limit,
+            "counts": sc.counts,
+            "share": {multirace.name(o): sc.share(o) for o in four},
+            "first": {multirace.name(o): x for o, x in sc.first.items()},
+        },
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.multirace(q, four, dens, pub, sc, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
+def cmd_inequity(args) -> int:
+    t = time.perf_counter()
+    prims = inequity.primitives(args.qmax, args.height, args.workers)
+    bad = [p.label for p in prims.values() if not p.certified]
+    zs = sum(len(p.gammas) for p in prims.values())
+    print(
+        f"{len(prims)} primitive characters with conductor <= {args.qmax}, {zs:,} zeros to "
+        f"height {args.height:g}, all certified: {not bad} ({time.perf_counter() - t:.1f} s)"
+    )
+    if bad:
+        print(f"not certified: {', '.join(bad)}")
+        return 1
+    T = args.height
+    drift = max(
+        abs(2 * p.b - p.P - prims[p.mate].P - inequity.tail(p.q, T)) for p in prims.values()
+    )
+    print(
+        f"b(chi) from L'/L(1, chi) against the zeros plus the Riemann-von Mangoldt tail "
+        f"above {T:g}: largest gap {drift:.1e}"
+    )
+
+    t = time.perf_counter()
+    races, worst_v = [], 0.0
+    for q in range(3, args.qmax + 1):
+        if q % 4 == 2:
+            continue
+        mod = inequity.Modulus(q, prims)
+        for rc in mod.races():
+            races.append(rc)
+            worst_v = max(worst_v, abs(mod.closed_V(rc.r) - rc.V) / rc.V)
+    print(
+        f"{len(races)} distinct densities delta(q;a,1), a a nonsquare, "
+        f"in {time.perf_counter() - t:.1f} s"
+    )
+    print(f"V(q;a,1) against Fiorilli-Martin Theorem 1.4 (arithmetic closed form): {worst_v:.1e}")
+
+    found = {(rc.q, rc.r): rc.delta for rc in races}
+    rows8 = [row for row in inequity.TABLE8 if row[0] <= args.qmax]
+    diff = max((abs(found[(q, a)] - d) for q, a, _, d in rows8), default=0.0)
+    above = {k for k, v in found.items() if v > inequity.CUTOFF}
+    listed = {(q, x) for q, a, ai, _ in rows8 for x in (a, ai)}
+    print(
+        f"\nFiorilli-Martin 2013 Table 8 (top 120 races), {len(rows8)} rows with q <= {args.qmax}: "
+        f"largest difference {diff:.1e}; races above {inequity.CUTOFF} here {len(above)}, "
+        f"listed {len(listed)}, same set: {above == listed}"
+    )
+    print(f"densities above 9/10 with q <= {args.qmax}: {sum(v > 0.9 for v in found.values())}")
+    rows = [(q, a, f"{found[(q, a)]:.7f}", f"{d:.6f}") for q, a, _, d in rows8[: args.top]]
+    print(table(rows, ["q", "a", "delta(q;a,1)", "Table 8"]))
+
+    u = np.array([rc.rho**2 / rc.V for rc in races])
+    errs = np.array([[abs(rc.series(K) - rc.delta) for K in range(args.terms)] for rc in races])
+    small = u < args.small
+    print(
+        f"\nFiorilli-Martin series to order K minus the exact density, {int(small.sum())} races "
+        f"with rho^2/V < {args.small}"
+    )
+    if small.any():
+        rows = []
+        for K in range(args.terms):
+            e = errs[small, K]
+            rows.append((K, f"{np.median(e):.1e}", f"{np.quantile(e, 0.9):.1e}", f"{e.max():.1e}"))
+        print(table(rows, ["K", "median", "90%", "max"]))
+    stuck = [rc for i, rc in enumerate(races) if small[i] and errs[i].min() > args.stall]
+    if stuck:
+        rows = []
+        for rc in stuck:
+            ws = inequity.Modulus(rc.q, prims).weights(rc.r)
+            g1, label = min((p.gammas[0], p.label) for p, w in ws if w)
+            rows.append((rc.q, rc.r, f"{rc.delta:.6f}", f"{rc.leading:.6f}", f"{g1:.4f}", label))
+        print(f"races where no order gets within {args.stall}, with their lowest zero")
+        print(table(rows, ["q", "a", "delta", "leading", "gamma_1", "character"]))
+
+    body = {
+        "height": T,
+        "characters": len(prims),
+        "zeros": zs,
+        "b_gap": drift,
+        "closed_V": worst_v,
+        "table8": diff,
+        "races": [
+            {
+                "q": rc.q,
+                "a": rc.r,
+                "rho": rc.rho,
+                "V": rc.V,
+                "delta": rc.delta,
+                "series": [rc.series(K) for K in range(args.terms)],
+            }
+            for rc in races
+        ],
+    }
+    dump(args.json, body)
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.inequity(races, errs, u, args.qmax, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_grh(args) -> int:
     start = time.perf_counter()
     rows = []
@@ -1635,6 +1820,27 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--chart", type=Path)
     s.add_argument("--json", type=Path)
     s.set_defaults(run=cmd_race)
+
+    s = sub.add_parser("multirace", help="four-way prime races mod 8 or 12 (Feuerverger-Martin)")
+    s.add_argument("--mod", type=int, choices=sorted(multirace.MODULI), default=8)
+    s.add_argument("--height", type=float, default=1000.0)
+    s.add_argument("--limit", type=float, default=1e10)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_multirace)
+
+    s = sub.add_parser("inequity", help="delta(q;a,b) for every q, Fiorilli-Martin series")
+    s.add_argument("--qmax", type=int, default=50)
+    s.add_argument("--height", type=float, default=500.0)
+    s.add_argument("--terms", type=int, default=4)
+    s.add_argument("--small", type=float, default=0.1)
+    s.add_argument("--stall", type=float, default=1e-3)
+    s.add_argument("--top", type=int, default=15)
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_inequity)
 
     s = sub.add_parser("grh", help="GRH to a height for every primitive character mod q")
     s.add_argument("--qmin", type=int, default=3)

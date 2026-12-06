@@ -284,6 +284,44 @@ def test_race_command(tmp_path, capsys):
     assert png.exists()
 
 
+def test_multirace_command(tmp_path, capsys):
+    png, out = tmp_path / "m.png", tmp_path / "m.json"
+    args = ["multirace", "--mod", "8", "--height", "300", "--limit", "1e6", "--workers", "1"]
+    assert main([*args, "--chart", str(png), "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "against Feuerverger-Martin 2000 (51 published values)" in text
+    body = json.loads(out.read_text())
+    assert body["published"] < 3e-7
+    assert abs(body["sum"] - 1) < 1e-9
+    assert body["scan"]["first"]["3571"] == 149
+    assert png.exists()
+
+
+def test_inequity_command(tmp_path, capsys):
+    png, out = tmp_path / "i.png", tmp_path / "i.json"
+    args = ["inequity", "--qmax", "8", "--height", "150", "--workers", "1"]
+    assert main([*args, "--chart", str(png), "--json", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "12 primitive characters with conductor <= 8" in text
+    assert "all certified: True" in text
+    assert "6 rows with q <= 8" in text and "same set: True" in text
+    body = json.loads(out.read_text())
+    assert body["table8"] < 1.5e-6
+    assert {(r["q"], r["a"]) for r in body["races"]} == {
+        (3, 2),
+        (4, 3),
+        (5, 2),
+        (5, 3),
+        (7, 3),
+        (7, 5),
+        (7, 6),
+        (8, 3),
+        (8, 5),
+        (8, 7),
+    }
+    assert png.exists()
+
+
 def test_grh_command(tmp_path, capsys):
     out = tmp_path / "grh.json"
     assert main(["grh", "--qmax", "6", "--height", "60", "--workers", "1", "--json", str(out)]) == 0
