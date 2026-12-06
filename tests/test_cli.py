@@ -273,12 +273,16 @@ def test_bias_command(tmp_path, capsys):
 def test_race_command(tmp_path, capsys):
     png, out = tmp_path / "race.png", tmp_path / "race.json"
     args = ["race", "--mod", "4", "--height", "300", "--limit", "2e6", "--points", "200"]
-    assert main([*args, "--workers", "1", "--chart", str(png), "--json", str(out)]) == 0
+    args += ["--chart", str(png), "--json", str(out)]
+    assert main([*args, "--workers", "1"]) == 0
     text = capsys.readouterr().out
     assert "N(300) = 203 by Turing's method" in text
     assert "delta(4;3,1) = 0.9959" in text
+    assert "pi(2e+06) = 148,933" in text
+    assert "first lead change at 26,861, prime number 2,946\n" in text
     body = json.loads(out.read_text())
     assert body["regions"][0] == [26861, 26863]
+    assert body["ranks"][0] == 2946
     assert round(body["density"], 4) == 0.9959
     assert len(body["explicit"]) == 3
     assert png.exists()

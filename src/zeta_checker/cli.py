@@ -1145,15 +1145,32 @@ def cmd_race(args) -> int:
     grid = np.unique(np.geomspace(1e3, limit, args.points).astype(np.int64))
     checks = [race.gap_middle(10**j) for j in range(3, 6) if 10**j + 2000 <= limit]
     rs = race.scan(q, a, b, limit, samples=[*grid, *checks], workers=args.workers)
-    print(f"\npi(x;{q},{a}) and pi(x;{q},{b}) to {limit:.3g} in {time.perf_counter() - t:.1f} s")
-    print(f"pi({limit:.3g};{q},{a}) = {rs.count_a:,}, pi({limit:.3g};{q},{b}) = {rs.count_b:,}")
+    secs = time.perf_counter() - t
+    print(
+        f"\npi(x;{q},{a}) and pi(x;{q},{b}) to {limit:.3g} in {secs:.1f} s on {args.workers} "
+        f"workers ({secs * args.workers / limit * 1e9:.2f} ns per integer per worker)"
+    )
+    print(
+        f"pi({limit:.3g};{q},{a}) = {rs.count_a:,}, pi({limit:.3g};{q},{b}) = {rs.count_b:,}, "
+        f"pi({limit:.3g}) = {rs.primes:,}"
+    )
+    n = round(math.log10(limit))
+    if 10**n == limit and n in race.CLASS_COUNTS[q, a]:
+        pub = race.CLASS_COUNTS[q, a][n], race.CLASS_COUNTS[q, b][n]
+        print(f"OEIS: {pub[0]:,} and {pub[1]:,}, equal: {pub == (rs.count_a, rs.count_b)}")
     print(f"{len(rs.regions)} regions where class {a} leads, covering {rs.below:,} integers")
     if rs.regions:
+        first = rs.regions[0][0], rs.ranks[0]
+        lead = f"first lead change at {first[0]:,}, prime number {first[1]:,}"
+        if q in race.FIRST_LEAD:
+            lead += f" (Bays-Hudson, OEIS A096630: {race.FIRST_LEAD[q] == first})"
+        print(lead)
         rows = [(s, e - 1, n, size) for s, e, n, size in race.clusters(rs.regions)]
         print("clusters (a region starting before twice the previous end joins it):")
         print(table(rows, ["first x", "last x", "regions", "integers"]))
         big = max(rs.regions, key=lambda r: r[1] - r[0])
         print(f"longest region: {big[0]:,} to {big[1] - 1:,} ({big[1] - big[0]:,} integers)")
+        print(f"largest lead of class {a}: {-rs.bottom[0]:,} at {rs.bottom[1]:,}")
     print(
         f"ties on {rs.ties:,} integers; logarithmic share with class {b} ahead or level on "
         f"[2, {limit:.3g}]: {rs.log_density:.6f}"
@@ -1178,7 +1195,10 @@ def cmd_race(args) -> int:
         "zeros": [[float(x), float(y)] for x, y in zip(run.lo[:k], run.hi[:k], strict=True)],
         "variance": var,
         "density": delta,
+        "seconds": secs,
+        "counts": [rs.count_a, rs.count_b, rs.primes],
         "regions": rs.regions,
+        "ranks": rs.ranks,
         "below": rs.below,
         "log_density": rs.log_density,
         "explicit": rows,
