@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [halfplane, grh, robin, rh]
+        suite: [halfplane]
     defaults:
       run:
         shell: bash

@@ -94,6 +94,15 @@ FORMS = (
         "∫ t in (2 : ℝ)..x, 1 / Real.log t| ≤ C * Real.sqrt x * Real.log x",
     ),
     _form(
+        "Schoenfeld",
+        "ZetaForms/VonKoch.lean",
+        "equivalent to RH",
+        "Schoenfeld 1976",
+        ("primeCounting", "logIntegral"),
+        "∀ x : ℝ, 2657 ≤ x → |(Nat.primeCounting ⌊x⌋₊ : ℝ) - logIntegral x| < "
+        "Real.sqrt x * Real.log x / (8 * Real.pi)",
+    ),
+    _form(
         "Mertens",
         "ZetaForms/Mertens.lean",
         "equivalent to RH",
