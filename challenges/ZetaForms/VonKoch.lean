@@ -7,7 +7,7 @@ def VonKoch : Prop :=
     |(Nat.primeCounting ⌊x⌋₊ : ℝ) - ∫ t in (2 : ℝ)..x, 1 / Real.log t| ≤
       C * Real.sqrt x * Real.log x
 
-def logIntegral (x : ℝ) : ℝ :=
+noncomputable def logIntegral (x : ℝ) : ℝ :=
   Real.eulerMascheroniConstant + Real.log (Real.log x) +
     ∑' n : ℕ, Real.log x ^ (n + 1) / ((n + 1 : ℝ) * Nat.factorial (n + 1))
 
