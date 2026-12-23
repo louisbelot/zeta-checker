@@ -83,6 +83,7 @@ zeta-checker explicit                   von Mangoldt's explicit formulas for ψ 
 zeta-checker bias                       Chebyshev's bias, Riemann's formula for π, the Skewes crossing
 zeta-checker race                       prime races mod 3 and 4 from the zeros of L(s, χ)
 zeta-checker multirace                  four-way races mod 8 and 12 (Feuerverger-Martin)
+zeta-checker lehmer                     Lehmer pairs and de Bruijn-Newman lower bounds
 zeta-checker inequity                   every race up to q = 50, Fiorilli-Martin's series
 zeta-checker grh                        GRH to a height for every primitive character mod q ≤ 100
 zeta-checker dh                         Davenport-Heilbronn: the certificate fails, the zeros are boxed
@@ -386,6 +387,7 @@ the development). `ZetaForms` holds one `def ... : Prop` per form:
 | `Lagarias` | `σ(n) ≤ H_n + exp(H_n) log H_n` for `n ≥ 1` | Lagarias 2002 |
 | `Nicolas` | `N/φ(N) > e^γ log log N` for every primorial `N = n#`, `n ≥ 2` | Nicolas 1983 |
 | `VonKoch` | `\|π(x) - ∫_2^x dt/log t\| ≤ C √x log x` for `x ≥ 2` | von Koch 1901 |
+| `Schoenfeld` | `\|π(x) - li(x)\| < √x log x / 8π` for `x ≥ 2657` | Schoenfeld 1976 |
 | `Mertens` | `\|Σ_{n≤x} μ(n)\| ≤ C x^(1/2+ε)` | Littlewood 1912 |
 | `Riesz` | `\|x Σ_n μ(n)/n² e^(-x/n²)\| ≤ C x^(1/4+ε)` for `x ≥ 1` | Riesz 1916 |
 | `HardyLittlewood` | `\|Σ_n μ(n)/n (e^(-x/n²) - 1)\| ≤ C x^(-1/4+ε)` for `x ≥ 1` | Hardy-Littlewood 1916 |
@@ -437,6 +439,18 @@ function because `Σ μ(n)/n = 0` and is absolutely convergent because
 `|e^(-u) - 1| ≤ u`. `riesz_summable` and `hardyLittlewood_summable` in `Riesz.lean`
 prove both families summable for `x ≥ 0` (bounded by `1/n²` and `x/n³`), so neither
 `tsum` is a junk value.
+
+Mathlib has no logarithmic integral. `VonKoch` can live without one, since li(x) and
+`∫_2^x dt/log t` differ by the constant li(2) = 1.0451... and C absorbs it. Schoenfeld's
+explicit form can't: its constant is fixed at 1/8π, and at x = 2657 the inequality holds
+with 0.57 to spare, less than li(2), so dropping li(2) would change the statement.
+li(x) is a principal value at t = 1, and writing it as a limit of two integrals in Lean
+would give `limUnder` a junk value to fall back on. `ZetaForms.logIntegral` uses
+Ramanujan's absolutely convergent series instead, `γ + log log x + Σ_{n≥1} (log
+x)^n/(n·n!)`, equal to li(x) for `x > 1`, and `summable_logIntegral` proves the family
+summable for every x (each term is bounded by the exponential series in `|log x|`). The
+Python tests check the series against `mpmath.li` to 1e-18 relative at 2, 2657, 10^6 and
+10^12, and that the inequality holds at 2657 and fails at 2656.9 (π = 383, gap +0.41).
 
 Two of the equivalences are proved, so the kernel checks them on every build.
 `Equivalences.lean` has `halfPlane_iff_rh : HalfPlane ↔ RiemannHypothesis` and
@@ -497,14 +511,14 @@ equivalent to Λ = 0.
 ## Comparator end to end
 
 The challenge files are only useful if comparator really rejects what it should, so
-the `lean` workflow runs it on fourteen solutions to four challenges, with two kernels,
+the `lean` workflow runs it on sixteen solutions to four challenges, with two kernels,
 and checks every verdict. The first challenge is `E2E/HalfPlaneIffRH.lean`:
 
 ```lean
 theorem halfPlane_iff_rh : ZetaForms.HalfPlane ↔ RiemannHypothesis := sorry
 ```
 
-`ZetaForms/Equivalences.lean` proves it, so one solution is real and the other six are
+`ZetaForms/Equivalences.lean` proves it, so one solution is real and the other eight are
 planted failures:
 
 | solution | what it does | comparator says |
@@ -516,6 +530,8 @@ planted failures:
 | `axiom.lean` | proves it from a new axiom | `Illegal axiom detected: 'half_plane_axiom'` |
 | `sorry.lean` | `:= sorry` | `Illegal axiom detected: 'sorryAx'` |
 | `kernel.lean` | adds `True.intro` as the proof with `debug.skipKernelTC` | `Lean default kernel rejects the solution` |
+| `universe.lean` | `addDecl` with an unused universe parameter `u` on the right type | theorem statement do not match |
+| `universe_forall.lean` | `∀ α : Sort u, α → (HalfPlane ↔ RiemannHypothesis)`, true and one universe more general | theorem statement do not match |
 
 Three more challenges use the other proved forms and attacks that need a different
 statement to work:
@@ -545,8 +561,8 @@ through a dedicated message.
 `challenges/Solution.lean` in turn, runs comparator with the suite's config, and fails
 unless the accepted one is accepted and each rejection names the expected reason. It
 also runs the static hatch scanner on each file. The scanner flags `kind`, `axiom`,
-`sorry`, `kernel`, `robin_native`, `rh_lie` and `rh_macro` from the source alone;
-`statement`, `shadow`, `grh_renamed` and `robin_instance` contain nothing suspicious as
+`sorry`, `kernel`, `universe`, `robin_native`, `rh_lie` and `rh_macro` from the source
+alone; `statement`, `shadow`, `universe_forall`, `grh_renamed` and `robin_instance` contain nothing suspicious as
 text and are caught only by comparing the exported environments, which is the point of
 comparator. `--suite` picks suites, and CI runs the four as a matrix: 15.5 min wall,
 where the case times alone add up to 23 min.
@@ -566,7 +582,7 @@ on), lean4export at the commit comparator's own manifest pins, rebuilt on the
 challenges' toolchain v4.33.1, and comparator at its v4.33.0 tag. Each run is wrapped
 in `systemd-run --user` with `RestrictAddressFamilies=~AF_UNIX`, as comparator's README
 asks, after enabling lingering for the runner user. First run: toolchain built in
-under a minute, Mathlib cache in 85 s, the seven cases in 10.5 min (165 s for the real
+under a minute, Mathlib cache in 85 s, the first seven cases in 10.5 min (165 s for the real
 proof, about 70 s for each early rejection, 120 s for the kernel replay).
 
 Comparator has since moved into Lake as `lake comparator` and `lake check` (Lean
@@ -832,6 +848,57 @@ real and the paths are close to straight lines. The shaded band is where Λ is k
 to lie: at least 0 (Rodgers and Tao) and at most 0.2 (Platt and Trudgian, 2021).
 
 ![zeros of H_t](docs/debruijn.png)
+
+## Lehmer pairs
+
+Two consecutive zeros that sit unusually close give a lower bound on Λ. Csordas, Smith
+and Varga (1994) call γ_k, γ_(k+1) a Lehmer pair when `Δ² g < 4/5`, with Δ the gap and
+`g = Σ 1/(γ - γ_k)² + 1/(γ - γ_(k+1))²` over every other zero, both signs included. Then
+
+```
+Λ ≥ λ = ((1 - 5Δ²g/4)^(4/5) - 1) / (8 g_x)
+```
+
+in the variable of `H_t`, whose zeros are x = 2γ. `Δ²g` doesn't change under that
+rescaling but g does (g_x = g/4), so in terms of the ordinates it is `... / (2g)`.
+Stopple's "Lehmer pairs revisited" (arXiv:1508.05870) writes the formula with the
+ordinates and 8g, which is the same bound for a heat flow on Ξ(t) with time scaled by 4.
+The convention was settled by computing `H_t` directly (`debruijn.H`, the same code as
+above) for the lowest Lehmer pair, zeros 34 and 35: the bound with 2g is -0.3954 and the
+pair collides between t = -0.3745 and -0.3738 (bisection on a 16-point sign grid; the
+whole command took 217 s on 16 workers). With 8g the bound would be -0.0988, and the
+pair is still real far below that.
+
+`lehmer` takes the certified zeros to 10^4 from `turing`, and every bound is in the
+direction that keeps λ a valid lower bound: λ falls as Δ or g grows, so Δ uses the outer
+ends of the two brackets and each distance in g the inner ends. Zeros above T come from
+Stieltjes integration by parts against Trudgian's upper bound for N(t), the count at T
+being the certified one. Pairs whose nearby zeros alone already give `Δ²g ≥ 4/5` skip the
+tail, so their g in the JSON is a lower bound and their score only a lower bound too.
+The zeros of the ten best pairs are tightened to 1e-9 with mpmath before the final pass.
+
+```
+$ zeta-checker lehmer --collide 34 --chart docs/lehmer.png
+N(10000) = 10142 certified; 550 Lehmer pairs (Delta^2 g < 4/5)
+pairs with both zeros below 1000: 29 (Stopple 2015: 29)
+   k  gamma_k      Delta     g       Delta^2 g  lambda
+6709  7005.062866  0.037698  4.8785  0.006933   -7.1121e-04
+4765  5229.198557  0.043254  4.6312  0.008665   -9.3647e-04
+1496  1977.173944  0.097503  2.8058  0.026674   -4.7694e-03
+5700  6093.192335  0.091091  4.3703  0.036264   -4.1680e-03
+3777  4292.726445  0.090818  5.7355  0.047306   -4.1490e-03
+...
+best: Lambda >= -7.1121e-04 from zeros 6709 and 6710
+zeros 34 and 35 under the heat flow: at t = -0.3954 they are gone, collide for t in [-0.3745, -0.3738]
+```
+
+The count below 1000 matches Stopple's 29 with room on both sides: the 29th pair has
+`Δ²g` = 0.779 and the 30th 0.810. The best pair is Lehmer's own, near t = 7005, the
+example that gave the phenomenon its name. Its bound, Λ ≥ -7.1e-4, is far from the
+records (Saouter, Gourdon and Demichel reached -1.15e-11 in 2011, before Rodgers and
+Tao proved Λ ≥ 0), but it is the order of magnitude the zeros below 10^4 can give.
+
+![Lehmer pairs to height 10^4 and their bounds](docs/lehmer.png)
 
 ## Li coefficients three ways
 
@@ -1634,7 +1701,7 @@ central values. Zeros above x = 6 are dropped, which changes the sum by less tha
 
 Feuerverger and Martin (2000, arXiv:math/9910184) computed the density of every ordering
 `π(x;8,a1) > π(x;8,a2) > ...` under GRH and LI. `multirace` recomputes all of their mod 8
-tables and their mod 12 three-way values, then scans the primes to 10^10.
+tables and their mod 12 three-way values, then scans the primes to 10^12.
 
 Mod 8 every nonprincipal character is real: `χ_-4`, `χ_8` and `χ_-8`. Under LI the three
 zero sums are independent, so
@@ -1654,7 +1721,7 @@ by a cubic Hermite spline of the CDF (values and derivative from Gil-Pelaez). Pa
 1-D Gil-Pelaez integral, a separate code path.
 
 ```
-zeta-checker multirace --mod 8 --chart docs/multirace.png
+zeta-checker multirace --mod 8 --limit 1e12 --chart docs/multirace.png
 L(s, chi_-4): N(1000) = 868, certified: True
 L(s, chi_8): N(1000) = 979, certified: True
 L(s, chi_-8): N(1000) = 979, certified: True
@@ -1665,21 +1732,24 @@ against Feuerverger-Martin 2000 (51 published values)
 ...
 largest difference 2.0e-07
 
-four-way orderings: density under GRH and LI, log share of [2, 1e+10]
+pi(x;8,a) for a in (1, 3, 5, 7) to 1e+12 in 1048.5 s
+counts 9,401,951,850, 9,401,994,474, 9,401,972,490, 9,401,993,203
+
+four-way orderings: density under GRH and LI, log share of [2, 1e+12]
 order  delta      observed  first x
-7531   0.1924940  0.1098    487
-3571   0.1919527  0.1539    149
-5731   0.1663386  0.1107    439
-3751   0.1648168  0.1025    607
-5371   0.1406374  0.1098    61
-7351   0.1398456  0.0810    503
-3715   0.0015371  0.0000    never
+7531   0.1924940  0.1218    487
+3571   0.1919527  0.1594    149
+5731   0.1663386  0.1296    439
+3751   0.1648168  0.1102    607
+5371   0.1406374  0.1166    61
+7351   0.1398456  0.0855    503
+3715   0.0015371  0.0013    35,615,130,497
 7315   0.0008983  0.0000    588,067,889
 ...
 1573   0.0000006  0.0000    never
 ```
 
-![The 24 orderings mod 8: density, published value, and what the primes do up to 10^10](docs/multirace.png)
+![The 24 orderings mod 8: density, published value, and what the primes do up to 10^12](docs/multirace.png)
 
 All 51 published mod 8 values agree to within 2.0e-7; the largest gap is the four-way
 ordering 3751 (0.1648168 against 0.1648170), inside the "one or two units in the seventh
@@ -1688,11 +1758,28 @@ Theorem 1 agree to 6.6e-8. With Gaussian marginals the same integrator matches s
 multivariate normal orthant probabilities to 2e-8 in the tests, and summing four-way
 densities back to pairs reproduces the 1-D integral to about 1e-10.
 
-The primes are far from these limits at 10^10. Only 7 of the 24 orderings ever occur, and
-before 588,067,889 class 1 is always last: that is where it first takes third place, the
-Bays-Hudson (1979) region Martin cites in arXiv:math/0010086. The scan is the two-pass
-segmented sieve from `race`, with the six pairwise comparisons packed into a 6-bit code
-per gap between primes (20 s for 10^10 on 14 workers).
+The primes are far from these limits even at 10^12. Only 8 of the 24 orderings ever
+occur, and before 588,067,889 class 1 is always last: that is where it first takes third
+place, the Bays-Hudson (1979) region Martin cites in arXiv:math/0010086. The eighth,
+3715, first appears at 35,615,130,497, inside the second stretch where class 1 passes
+class 5; the two-class `race --mod 8` scan puts the start of that stretch at
+35,615,130,457, which is a separate code path agreeing with it. 3715 then holds for 0.13%
+of the log measure of [2, 10^12], close to its limiting density 0.15%, while 7315 (density
+0.09%) has only 2.6e-5. The four counts add up to π(10^12) - 1 = 37,607,912,017, the
+missing prime being 2.
+
+The scan works on one segment of the sieve at a time and packs the six pairwise
+comparisons into a 6-bit code per gap between primes. It sieves each segment once: a
+worker returns the net count per class and, for each pair, the range of the pairwise
+difference inside the segment measured from 0. Once the counts at the segment start are
+known, a pair whose shifted range doesn't contain 0 has the same sign all through the
+segment; if all six do, the ordering is constant and its log share is log(hi/lo) without
+looking at the primes again. Only segments where some pair might cross or tie are sieved
+a second time with the offset known: 1,117 of 3,179 at 10^10, because 3, 5 and 7 stay
+close to each other. Inside a segment the classes are counted with int32 cumulative sums
+over a lookup of p mod q, and the logs are taken once per run of equal codes instead of
+once per gap. Mod 8 to 10^10 on 14 workers went from 18.0 s to 9.0 s with identical
+counts, first points and log shares to 2e-13; 10^12 took 1048.5 s on 16 workers.
 
 ## Every race up to q = 50, and the Fiorilli-Martin series
 
