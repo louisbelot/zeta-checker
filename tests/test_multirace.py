@@ -115,13 +115,20 @@ def brute(q, limit):
 def test_scan_matches_brute_force():
     limit = 30_000
     v, log, first = brute(8, limit)
-    for workers, seg in ((1, 1 << 22), (1, 999), (2, 4000)):
+    for workers, seg in ((1, 1 << 22), (1, 999), (2, 4000), (2, 300)):
         s = multirace.scan(8, limit, seg=seg, workers=workers)
         assert s.counts == tuple(v.tolist())
         assert s.first == first
         assert s.ties == pytest.approx(log[None], abs=1e-9)
         for o in permutations((1, 3, 5, 7)):
             assert s.log[o] == pytest.approx(log.get(o, 0.0), abs=1e-9)
+
+
+def test_settled_segments_skip_the_rescan():
+    limit = 30_000
+    s = multirace.scan(8, limit, seg=300, workers=2)
+    assert 0 < s.rescanned < len(range(2, limit + 1, 300))
+    assert multirace.scan(8, limit, seg=300).rescanned == 0
 
 
 def test_first_time_class_1_is_not_last_mod_8():
