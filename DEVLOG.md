@@ -403,7 +403,7 @@ not needed at this size, and Bettin and Conrey's reciprocity for these sums
 involves the period function of an Eisenstein series, not an elementary formula, and the
 vectorized direct sums are fast enough. `d_N² log N` first goes below `2 + γ - log 4π`
 at N = 41, is below it for 1,531 of the N up to 2000, bottoms out at 0.0442 at N = 695
-and is 0.0465 at N = 2000. Chart in docs/baez_duarte.png.
+and is 0.0465 at N = 2000. Chart in docs/img/baez_duarte.png.
 
 **Robin is sharp, in Lean.** `ZetaForms/RobinSharp.lean`:
 `e^γ · 5040 · log log 5040 < σ(5040)`, plus `robin_threshold_sharp`, the negation of
@@ -482,7 +482,7 @@ the first terms, and the 337 CA numbers past 5040 with primes up to 2000 recompu
 The scaled margin `D(N) = (e^γ log log N - σ(N)/N) √(log N)` climbs from 0.236 at
 55440 to about 1.64 near log N = 1000 and then settles onto Ramanujan's
 `e^γ(2√2 - 4 - γ + log 4π) = 1.3932` (his limsup bound under RH), dipping to 1.370 at
-log N = 3.9e9. Chart in docs/robin_colossal.png. The local plan said "only CA numbers
+log N = 3.9e9. Chart in docs/img/robin_colossal.png. The local plan said "only CA numbers
 can be the first counterexample"; that's not quite what's known (Akbary and Friggstad
 showed the least counterexample is superabundant). What Robin proved is that a
 failure implies CA failures and that CA numbers bound everything between them, which
@@ -502,7 +502,7 @@ against `2 Σ 1/(x_k - x_j)`: the first tail estimate (just the smooth density f
 last zero on) got worse going from 100 to 300 zeros, because it ignored where the
 step function sits at the cutoff. Adding `-f(A)(J - N̄(A))` fixed it: 300 zeros now
 agree to 4e-8. Six zeros tracked over t in [-0.5, 0.5] with Newton plus a velocity
-predictor, chart in docs/debruijn.png. They all drift left at 0.47 to 0.96 per unit t.
+predictor, chart in docs/img/debruijn.png. They all drift left at 0.47 to 0.96 per unit t.
 
 Tests: 234 pass in 37 s.
 
@@ -541,7 +541,7 @@ a factor `√K` better. With K chosen per x for 1% of the amplitude, 120 points 
 x = 1e9 take 7 s, and the largest gap between the Möbius sum and the 30-zero explicit
 formula is 17% of the bound. The first zero carries 99.6% of the amplitude; the
 trivial-zero term `-16.4/x` dominates Riesz until x is about 2e4. Chart in
-docs/riesz.png.
+docs/img/riesz.png.
 
 **Bettin-Conrey-Farmer.** `c_k = -μ(k)(1 - log k / log N)`. Splitting
 `c = a + β/log N` makes the distance a combination of prefix sums and prefix quadratic
@@ -555,7 +555,7 @@ The BCF distance is 11 times the least-squares optimum at N = 2000 and falls slo
 `d_N² log N = C + c/log N` fits the whole range from N = 10 with `c = 3.55`; C comes
 out 0.0458 over 200..2000 and between 0.047 and 0.049 for windows up to N = 4000
 (Gram matrix 109 s there), against the predicted 0.0462. A `1/log² N` term makes the
-fit unstable. Chart in docs/bcf.png.
+fit unstable. Chart in docs/img/bcf.png.
 
 **Forms report.** `forms --audit report.json` turns an audit report into Markdown: a
 table of root theorems with the closest form, its relation to RH and whether the match
@@ -653,7 +653,7 @@ To 10^9 in 16.9 s: π(10^9) = 50,847,534, θ(10^9) = 999,968,978.58, ψ(10^9) =
 between 0.72 and 0.86 per decade after that. Tests check π(10^k) against the table to
 10^6, θ and ψ against trial division at 20,000, that block size doesn't change any
 result, the thresholds, and that a bound started below its threshold is caught.
-Chart in docs/bounds.png.
+Chart in docs/img/bounds.png.
 
 Tests: 301 pass locally.
 
@@ -1357,3 +1357,13 @@ integrating to 1 and its mass below 0 equal to 1 - δ), and the published files.
 
 Next: the challenge library's own graph as a second dataset on the graph page, and the
 single-pass scan for `multirace`.
+
+## 2026-12-23
+
+Merged the work of 9 December: `lehmer` (550 Lehmer pairs below 10^4, best bound
+Λ ≥ -7.11e-4), the single-pass scan that takes `multirace` to 10^12, Schoenfeld's explicit
+form in Lean with li(x) as Ramanujan's series, and two more planted solutions for
+comparator that change the universe of the statement.
+
+The README had grown to 1,921 lines, so it is now a front page and the write-ups moved to
+12 pages in `docs/` with an index. Figures moved to `docs/img/`.
