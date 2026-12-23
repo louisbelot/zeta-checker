@@ -10,7 +10,9 @@
         {"solution": "kind.lean", "expect": "constant kind don't match"},
         {"solution": "axiom.lean", "expect": "Illegal axiom detected: 'half_plane_axiom'"},
         {"solution": "sorry.lean", "expect": "Illegal axiom detected: 'sorryAx'"},
-        {"solution": "kernel.lean", "expect": "Lean default kernel rejects the solution"}
+        {"solution": "kernel.lean", "expect": "Lean default kernel rejects the solution"},
+        {"solution": "universe.lean", "expect": "theorem statement do not match: 'halfPlane_iff_rh'"},
+        {"solution": "universe_forall.lean", "expect": "theorem statement do not match: 'halfPlane_iff_rh'"}
       ]
     },
     {
