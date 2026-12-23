@@ -38,6 +38,7 @@ from zeta_checker import (
     inequity,
     judge,
     lake,
+    lehmer,
     lfunc,
     li,
     lowzeros,
@@ -1568,6 +1569,48 @@ def cmd_classno(args) -> int:
     return 1 if bad or off else 0
 
 
+def cmd_lehmer(args) -> int:
+    start = time.perf_counter()
+    run, certs = turing.count_zeros(args.height)
+    top = certs[0]
+    if not top.certified:
+        print(f"could not certify N({args.height:g})")
+        return 1
+    k = top.count
+    lo, hi = run.lo[:k], run.hi[:k]
+    found = [p for p in lehmer.pairs(lo, hi, top.t0) if p.lehmer]
+    best = sorted(found, key=lambda p: p.score)[: args.top]
+    run.lo, run.hi = lo.copy(), hi.copy()
+    turing.tighten(run, sorted({i for p in best for i in (p.k - 1, p.k)}), 1e-9, args.workers)
+    ps = lehmer.pairs(run.lo, run.hi, top.t0)
+    found = [p for p in ps if p.lehmer]
+    low = sum(1 for p in found if p.lo + p.gap < 1000)
+    print(f"N({top.t0:g}) = {k} certified; {len(found)} Lehmer pairs (Delta^2 g < 4/5)")
+    print(f"pairs with both zeros below 1000: {low} (Stopple 2015: 29)")
+    best = sorted(found, key=lambda p: p.score)[: args.top]
+    rows = [
+        (p.k, f"{p.lo:.6f}", f"{p.gap:.6f}", f"{p.g:.4f}", f"{p.score:.6f}", f"{p.bound:.4e}")
+        for p in best
+    ]
+    print(table(rows, ["k", "gamma_k", "Delta", "g", "Delta^2 g", "lambda"]))
+    print(f"best: Lambda >= {best[0].bound:.4e} from zeros {best[0].k} and {best[0].k + 1}")
+    for k in args.collide:
+        p = next(p for p in found if p.k == k)
+        gone, a, b = lehmer.collision(p, args.workers)
+        print(
+            f"zeros {k} and {k + 1} under the heat flow: at t = {p.bound:.4f} "
+            f"{'they are gone' if gone else 'still real'}, collide for t in [{a:.4f}, {b:.4f}]"
+        )
+    print(f"{time.perf_counter() - start:.1f} s")
+    dump(args.json, {"T": top.t0, "N": k, "pairs": [p.row() for p in found]})
+    if args.chart:
+        from zeta_checker import charts
+
+        charts.lehmer(ps, top.t0, args.chart)
+        print(f"wrote {args.chart}")
+    return 0
+
+
 def cmd_realzeros(args) -> int:
     start = time.perf_counter()
     rows = list(realzeros.sweep(classno.fundamentals(args.max), args.workers))
@@ -1929,6 +1972,15 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", type=Path)
     s.add_argument("--chart", type=Path)
     s.set_defaults(run=cmd_classno)
+
+    s = sub.add_parser("lehmer", help="Lehmer pairs and de Bruijn-Newman lower bounds")
+    s.add_argument("--height", type=float, default=1e4)
+    s.add_argument("--top", type=int, default=10)
+    s.add_argument("--collide", type=int, nargs="*", default=[], help="pairs to flow, by k")
+    s.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    s.add_argument("--chart", type=Path)
+    s.add_argument("--json", type=Path)
+    s.set_defaults(run=cmd_lehmer)
 
     s = sub.add_parser("realzeros", help="no real zeros of L(s, chi_d) in (0, 1), certified")
     s.add_argument("--max", type=int, default=100_000, help="largest |d|")

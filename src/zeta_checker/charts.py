@@ -645,3 +645,48 @@ def inequity(races, errs, u, qmax: int, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
+
+
+def lehmer(pairs, T: float, path: Path) -> None:
+    g = np.array([p.lo for p in pairs])
+    s = np.array([p.score for p in pairs])
+    hit = s < 0.8
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7), dpi=150, sharex=True)
+    a1.scatter(g[~hit], s[~hit], s=0.6, color="0.6", lw=0, rasterized=True)
+    a1.scatter(g[hit], s[hit], s=3, color="#1f5fa8", lw=0, label=f"Lehmer pairs ({hit.sum()})")
+    a1.axhline(0.8, color="#c0392b", lw=1, ls="--")
+    a1.annotate(
+        r"$\Delta^2 g = 4/5$",
+        (g.max(), 0.8),
+        xytext=(-4, 5),
+        textcoords="offset points",
+        ha="right",
+        color="#c0392b",
+        bbox={"fc": "white", "ec": "none", "pad": 1},
+    )
+    a1.set_yscale("log")
+    a1.set_ylabel(r"$\Delta^2 g$")
+    a1.set_title(f"Consecutive zeta zeros to height {T:,.0f}")
+    a1.legend(loc="lower left", frameon=False, fontsize=8)
+    a1.grid(alpha=0.3, which="major")
+    b = -np.array([p.bound for p in pairs if p.lehmer])
+    a2.scatter(g[hit], b, s=4, color="#1f5fa8", lw=0)
+    best = int(np.argmin(b))
+    a2.annotate(
+        rf"$\Lambda \geq -{b[best]:.3g}$ at $\gamma = {g[hit][best]:.2f}$",
+        (g[hit][best], b[best]),
+        xytext=(-60, 30),
+        textcoords="offset points",
+        ha="right",
+        va="center",
+        arrowprops={"arrowstyle": "-", "color": "0.3", "lw": 0.8},
+    )
+    a2.set_yscale("log")
+    a2.set_ylim(b.min() / 2, 1)
+    a2.set_xlabel(r"$\gamma$ (lower zero of the pair)")
+    a2.set_ylabel(r"$-\lambda$, the Csordas-Smith-Varga bound")
+    a2.grid(alpha=0.3, which="major")
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
